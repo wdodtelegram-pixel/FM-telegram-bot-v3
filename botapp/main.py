@@ -113,6 +113,9 @@ async def button_handler(update, context):
     elif data.startswith('acc:'):
         _, action, member_id = data.split(':', 2)
         await access_handlers.decision_callback(update, context, action, int(member_id))
+    elif data.startswith('m:'):
+        from botapp import menus
+        await menus.menu_callback(update, context)
     elif data == 'refresh':
         await browse.refresh_command(update, context)
     elif data == 'pending':
@@ -131,28 +134,16 @@ async def error_handler(update, context):
 
 
 def build_commands():
-    """The command list shown in Telegram's blue Menu button. Equipment types come from the live catalog."""
-    commands = [
-        BotCommand("start", "Show the welcome menu"),
-        BotCommand("events", "Event query: what is scheduled when"),
+    """The short command list in Telegram's blue Menu button; everything else is a button."""
+    return [
+        BotCommand("start", "Open the main menu"),
         BotCommand("report", "Report a defect (guided)"),
-        BotCommand("service", "Maintenance dashboard"),
-    ]
-    commands += [BotCommand(key, meta["blurb"][:256]) for key, meta in catalog.CATEGORIES.items()]
-    commands += [
-        BotCommand("calendar", "Agenda: today, week, month, overdue"),
-        BotCommand("today", "What is scheduled today"),
-        BotCommand("overdue", "Maintenance past its due date"),
-        BotCommand("pending", "All outstanding maintenance"),
-        BotCommand("myjobs", "Maintenance assigned to you"),
+        BotCommand("events", "Find what is scheduled, by date"),
+        BotCommand("service", "Maintenance: dashboard or one trade"),
         BotCommand("defects", "Open defects"),
-        BotCommand("mydefects", "Defects assigned to you"),
-        BotCommand("access", "Master control: requests and members"),
-        BotCommand("whoami", "Show who you are signed in as"),
-        BotCommand("refresh", "Reload the latest data"),
-        BotCommand("help", "Show the command list"),
+        BotCommand("calendar", "Agenda: today, week, month, overdue"),
+        BotCommand("help", "Typed shortcuts"),
     ]
-    return commands[:100]          # Telegram's limit
 
 
 async def post_init(application: Application):
@@ -177,8 +168,7 @@ async def refresh_catalog(context):
         logger.exception("Could not refresh the equipment types")
         return
     if tuple(catalog.CATEGORIES) != before:
-        await context.bot.set_my_commands(build_commands())
-        logger.info("Equipment types changed; command menu updated.")
+        logger.info("Equipment types changed; the Service menu picks them up on next open.")
 
 
 def build_application(token, bot=None):
@@ -198,7 +188,9 @@ def build_application(token, bot=None):
     application.add_handler(guided.build_events_conversation())
 
     # --- account -----------------------------------------------------------
-    application.add_handler(CommandHandler(["start", "help"], account.start_command))
+    application.add_handler(CommandHandler("start", account.start_command))
+    application.add_handler(CommandHandler("menu", account.menu_command))
+    application.add_handler(CommandHandler("help", account.help_command))
     application.add_handler(CommandHandler("whoami", account.whoami_command))
     application.add_handler(CommandHandler("access", access_handlers.access_command))
     application.add_handler(CommandHandler("claim", access_handlers.claim_command))   # first-run only; not in the menu

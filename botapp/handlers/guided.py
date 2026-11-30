@@ -88,10 +88,27 @@ def _ev_keyboard():
     ])
 
 
-def _after_query_keyboard():
+def _after_query_keyboard(again="menu:events", label="📅 New query"):
     return InlineKeyboardMarkup([[
-        InlineKeyboardButton("📅 New query", callback_data="menu:events"),
-        InlineKeyboardButton("🛠 Report a defect", callback_data="menu:report")]])
+        InlineKeyboardButton(label, callback_data=again),
+        InlineKeyboardButton("🏠 Home", callback_data="m:home")]])
+
+
+def _after_report_keyboard():
+    return _after_query_keyboard("menu:report", "🛠 Report another")
+
+
+async def go_home(update, context):
+    """Home/menu from inside a guided flow: drop the draft and show the main menu."""
+    context.user_data.pop('rp', None)
+    from botapp import menus
+    from botapp.auth import require_member
+
+    @require_member
+    async def _show(update, context, user):
+        await menus.show(update, user, 'home')
+    await _show(update, context)
+    return ConversationHandler.END
 
 
 @require_member
@@ -390,7 +407,7 @@ async def report_confirm(update, context):
         logger.exception('report submit failed')
         await reply(update, formatters.error_message(exc))
     else:
-        await reply(update, formatters.report_result_message(result), _after_query_keyboard())
+        await reply(update, formatters.report_result_message(result), _after_report_keyboard())
     context.user_data.pop('rp', None)
     return ConversationHandler.END
 
@@ -411,7 +428,7 @@ async def report_back(update, context):
 
 async def report_cancel(update, context):
     context.user_data.pop('rp', None)
-    await reply(update, "❎ Cancelled. Nothing was logged.", _after_query_keyboard())
+    await reply(update, "❎ Cancelled. Nothing was logged.", _after_report_keyboard())
     return ConversationHandler.END
 
 
@@ -460,7 +477,9 @@ def build_report_conversation():
             ConversationHandler.TIMEOUT: [MessageHandler(filters.ALL, timed_out),
                                           CallbackQueryHandler(timed_out)],
         },
-        fallbacks=[CommandHandler('cancel', report_cancel),
+        fallbacks=[CommandHandler(['start', 'menu'], go_home),
+                   CallbackQueryHandler(go_home, pattern=r'^m:'),
+                   CommandHandler('cancel', report_cancel),
                    CallbackQueryHandler(report_cancel, pattern=r'^rp:cancel$'),
                    CallbackQueryHandler(t(report_back), pattern=r'^rp:back$')],
         conversation_timeout=CONVERSATION_TIMEOUT,
@@ -479,7 +498,9 @@ def build_events_conversation():
             ConversationHandler.TIMEOUT: [MessageHandler(filters.ALL, timed_out),
                                           CallbackQueryHandler(timed_out)],
         },
-        fallbacks=[CommandHandler('cancel', events_cancel),
+        fallbacks=[CommandHandler(['start', 'menu'], go_home),
+                   CallbackQueryHandler(go_home, pattern=r'^m:'),
+                   CommandHandler('cancel', events_cancel),
                    CallbackQueryHandler(events_cancel, pattern=r'^ev:cancel$')],
         conversation_timeout=CONVERSATION_TIMEOUT,
         name='event_query',

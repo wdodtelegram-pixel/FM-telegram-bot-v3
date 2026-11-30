@@ -103,7 +103,7 @@ def test_claim_command_end_to_end_and_the_message_is_deleted(session):
     out = chat.say(f'/claim {code}')
     assert 'You are master control' in out[1] and 'bea@example.test' in out[1] and 'localhost:3000' in out[1]
     assert access.by_chat(6100).is_master
-    assert 'Signed in as' in chat.say('/start')[1]
+    assert 'Welcome, <b>Bea</b>' in chat.say('/start')[1]
     assert 'already set up' in Chat(app, bot, 6101, 'Other').say(f'/claim {code}')[1]
 
 

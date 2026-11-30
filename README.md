@@ -46,12 +46,12 @@ Contents: [Capabilities](#capabilities) · [Architecture](#system-architecture) 
 | # | Capability | Where | Who |
 |---|---|---|---|
 | 1 | **Request access once; master control approves; the decision is remembered** | Telegram, website | anyone / master control |
-| 2 | **Event query**: ask when, see what is scheduled, grouped by equipment type | `/events`, menu button | members |
-| 3 | **Defect reporting, match-first**: describe it; the bot searches scheduled items and earlier reports for the closest matches; records against a scheduled item, adds to an earlier report, or creates a fresh one | `/report`, menu button | members |
+| 2 | **Event query**: ask when, see what is scheduled, grouped by equipment type | `/events`, Schedule > Find by date | members |
+| 3 | **Defect reporting, match-first**: describe it; the bot searches scheduled items and earlier reports for the closest matches; records against a scheduled item, adds to an earlier report, or creates a fresh one | `/report`, Defects > Report a defect | members |
 | 4 | Equipment types are **editable with add-ons** (ACMV, Lift, Electrical, Fire, Plumbing, **Event**, and your own) | website, CLI | master control |
 | 5 | Scheduled items and events in **one store**, imported from a CSV | website, CLI | master control |
 | 6 | Dashboards and tables over scheduled items, defect reports and access | website | master control |
-| 7 | Maintenance views: dashboard, per-type lists, outstanding, my jobs/defects, calendar, overdue | `/service` `/acmv` `/pending` `/myjobs` `/defects` `/calendar` `/overdue` | members |
+| 7 | **A layered, uncluttered menu**: `/start` greets you by name and offers Maintenance, Defects, Schedule, Others; each opens its sub-menu in place (Maintenance > Service > dashboard or a trade). Typed shortcuts still work | buttons; `/menu` `/service` `/acmv` `/defects` `/calendar` | members |
 | 8 | Assignment alerts to people linked to a web account (retried on failure) | Telegram | linked members |
 | 9 | Guided flows with Back / Cancel on every step, a 30-minute timeout, typed dates ("25 Nov 14:30") | Telegram | members |
 
@@ -296,99 +296,208 @@ Alex ▸ (taps Approve)
   └────────────────────────────────────────────────────
 Sam ▸ /start
   ┌─ bot → Sam ─────────────────────────────────────────
-  │ 👷 Building & Facilities Management
+  │ 👋 Welcome, Sam!
   │ 
+  │ 🏢 Building & Facilities Management
   │ Maintenance schedules and building defects, in one place.
-  │ Signed in as Sam.
   │ 
-  │ Maintenance
-  │ /service — routine maintenance dashboard
-  │ 
-  │ Drill into a trade, e.g. /acmv for ACMV jobs:
-  │ /acmv — ❄️ ACMV servicing
-  │ /lift — 🛗 Lift and escalator servicing
-  │ /electrical — ⚡ Electrical maintenance
-  │ /fire — 🧯 Fire protection services
-  │ /plumbing — 🚰 Plumbing and sanitary services
-  │ 
-  │ Guided  (the bot asks, you answer)
-  │ /events — what is scheduled, and when
-  │ /report — report a defect: it checks for a match first
-  │ 
-  │ Defects
-  │ /defects — open defects you can see
-  │ 
-  │ Yours
-  │ /myjobs — maintenance jobs assigned to you
-  │ /mydefects — defects assigned to you
-  │ 
-  │ Schedule
-  │ /calendar — agenda: week (default), today, month, overdue
-  │ /today — what is scheduled today
-  │ /overdue — maintenance past its due date
-  │ 
-  │ Other
-  │ /pending — all maintenance jobs not yet completed
-  │ /refresh — reload the latest data
-  │ /whoami — show who you are signed in as
-  │ /help — show this menu again
+  │ What would you like to look at today?
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ 🔧 Maintenance ]  [ 🛠 Defects ]
+  [ 📅 Schedule ]  [ ⋯ Others ]
 ```
 
-#### /start: the guided menu
+#### /start: the main menu
 
-The two guided flows lead every screen; the rest are shortcuts.
+A short welcome by name, one question, four buttons. Nothing else on screen.
 
 ```text
 you ▸ /start
   ┌─ bot ───────────────────────────────────────────────
-  │ 👷 Building & Facilities Management
+  │ 👋 Welcome, Tess Tan!
   │ 
+  │ 🏢 Building & Facilities Management
   │ Maintenance schedules and building defects, in one place.
-  │ Signed in as Tess Tan.
   │ 
-  │ Maintenance
-  │ /service — routine maintenance dashboard
-  │ 
-  │ Drill into a trade, e.g. /acmv for ACMV jobs:
-  │ /acmv — ❄️ ACMV servicing
-  │ /lift — 🛗 Lift and escalator servicing
-  │ /electrical — ⚡ Electrical maintenance
-  │ /fire — 🧯 Fire protection services
-  │ /plumbing — 🚰 Plumbing and sanitary services
-  │ 
-  │ Guided  (the bot asks, you answer)
-  │ /events — what is scheduled, and when
-  │ /report — report a defect: it checks for a match first
-  │ 
-  │ Defects
-  │ /defects — open defects you can see
-  │ 
-  │ Yours
-  │ /myjobs — maintenance jobs assigned to you
-  │ /mydefects — defects assigned to you
-  │ 
-  │ Schedule
-  │ /calendar — agenda: week (default), today, month, overdue
-  │ /today — what is scheduled today
-  │ /overdue — maintenance past its due date
-  │ 
-  │ Other
-  │ /pending — all maintenance jobs not yet completed
-  │ /refresh — reload the latest data
-  │ /whoami — show who you are signed in as
-  │ /help — show this menu again
+  │ What would you like to look at today?
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
+  [ 🔧 Maintenance ]  [ 🛠 Defects ]
+  [ 📅 Schedule ]  [ ⋯ Others ]
+```
+
+#### Drilling in: Maintenance > Service > a trade, or the dashboard
+
+Each tap opens the next level in the same message (edited in place). A result carries only Back and Home. Trades come from the live equipment types, so one added on the website appears here within a minute.
+
+```text
+you ▸ /start
+  ┌─ bot ───────────────────────────────────────────────
+  │ 👋 Welcome, Tess Tan!
+  │ 
+  │ 🏢 Building & Facilities Management
+  │ Maintenance schedules and building defects, in one place.
+  │ 
+  │ What would you like to look at today?
+  └────────────────────────────────────────────────────
+  [ 🔧 Maintenance ]  [ 🛠 Defects ]
+  [ 📅 Schedule ]  [ ⋯ Others ]
+you ▸ (taps Maintenance)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 🔧 Maintenance
+  │ 
+  │ What would you like to see?
+  └────────────────────────────────────────────────────
+  [ ⚙️ Service ]
+  [ ⏳ Outstanding ]  [ 👤 My jobs ]
+  [ ⬅️ Back ]
+you ▸ (taps Service)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ ⚙️ Service
+  │ 
+  │ See everything at once, or pick a trade.
+  └────────────────────────────────────────────────────
+  [ 📋 Dashboard: all trades ]
   [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
   [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
   [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
+you ▸ (taps ACMV)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ ❄️ ACMV — Routine Maintenance
+  │ 
+  │ 🟡 Replace chiller filters  ACMV-001
+  │    📍 Location: Level 3 Plant Room
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: In Progress
+  │    🗓 Est. completion: Week 5 November 2026
+  │    🔁 Next job: -
+  │ 
+  │ ⚪ Cooling tower belt check  ACMV-002
+  │    📍 Location: Roof
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: Yet to Start
+  │    🗓 Est. completion: Week 1 December 2026
+  │    🔁 Next job: -
+  │ 
+  │ ──────────────
+  │ 2 job(s) in this category · /service for the full dashboard
+  └────────────────────────────────────────────────────
+  [ ⬅️ Back ]  [ 🏠 Home ]
+you ▸ (taps Back)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ ⚙️ Service
+  │ 
+  │ See everything at once, or pick a trade.
+  └────────────────────────────────────────────────────
+  [ 📋 Dashboard: all trades ]
+  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
+  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
+  [ 🚰 Plumbing & Sanitary ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
+you ▸ (taps Dashboard: all trades)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 📋 Routine Maintenance Dashboard
+  │ 
+  │ ❄️ ACMV  (/acmv)
+  │    ⚪ 1   🟡 1   🟢 0   — 2 job(s)
+  │ 
+  │ 🛗 Lift & Escalator  (/lift)
+  │    ⚪ 1   🟡 0   🟢 0   — 1 job(s)
+  │ 
+  │ ⚡ Electrical  (/electrical)
+  │    ⚪ 1   🟡 0   🟢 0   — 1 job(s)
+  │ 
+  │ 🧯 Fire Protection  (/fire)
+  │    No jobs recorded
+  │ 
+  │ 🚰 Plumbing & Sanitary  (/plumbing)
+  │    No jobs recorded
+  │ 
+  │ ──────────────
+  │ Total: 4 job(s) · 0 completed
+  │ 
+  │ ⚪ Yet to start  🟡 In progress  🟢 Completed
+  │ Tap a category command above for full details.
+  └────────────────────────────────────────────────────
+  [ ⬅️ Back ]  [ 🏠 Home ]
+```
+
+#### The other branches: Schedule, Defects, Others
+
+Schedule: find by date (guided), today, next 7 or 30 days, overdue. Defects: report one (guided), open defects, my defects. Others: my account, Access (master control only), help.
+
+```text
+you ▸ /start
+  ┌─ bot ───────────────────────────────────────────────
+  │ 👋 Welcome, Tess Tan!
+  │ 
+  │ 🏢 Building & Facilities Management
+  │ Maintenance schedules and building defects, in one place.
+  │ 
+  │ What would you like to look at today?
+  └────────────────────────────────────────────────────
+  [ 🔧 Maintenance ]  [ 🛠 Defects ]
+  [ 📅 Schedule ]  [ ⋯ Others ]
+you ▸ (taps Schedule)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 📅 Schedule
+  │ 
+  │ When do you want to look?
+  └────────────────────────────────────────────────────
+  [ 🔎 Find by date ]
+  [ Today ]  [ Next 7 days ]
+  [ Next 30 days ]  [ ⚠️ Overdue ]
+  [ ⬅️ Back ]
+you ▸ (taps Today)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 📅 Today
+  │ 
+  │ Mon 30 Nov 2026 (today)
+  │    🟡 Replace chiller filters — Level 3 Plant Room ACMV-001 · due
+  │ 
+  │ ⚠️ 1 overdue — see /overdue
+  └────────────────────────────────────────────────────
+  [ ⬅️ Back ]  [ 🏠 Home ]
+you ▸ (taps Home)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 👋 Welcome, Tess Tan!
+  │ 
+  │ 🏢 Building & Facilities Management
+  │ Maintenance schedules and building defects, in one place.
+  │ 
+  │ What would you like to look at today?
+  └────────────────────────────────────────────────────
+  [ 🔧 Maintenance ]  [ 🛠 Defects ]
+  [ 📅 Schedule ]  [ ⋯ Others ]
+you ▸ (taps Defects)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 🛠 Defects
+  │ 
+  │ What would you like to see?
+  └────────────────────────────────────────────────────
+  [ 📝 Report a defect ]
+  [ 📂 Open defects ]  [ 👤 My defects ]
+  [ ⬅️ Back ]
+you ▸ (taps Home)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 👋 Welcome, Tess Tan!
+  │ 
+  │ 🏢 Building & Facilities Management
+  │ Maintenance schedules and building defects, in one place.
+  │ 
+  │ What would you like to look at today?
+  └────────────────────────────────────────────────────
+  [ 🔧 Maintenance ]  [ 🛠 Defects ]
+  [ 📅 Schedule ]  [ ⋯ Others ]
+you ▸ (taps Others)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ ⋯ Others
+  │ 
+  │ What would you like to see?
+  └────────────────────────────────────────────────────
+  [ 👤 My account ]
+  [ ❓ Help: typed commands ]
+  [ ⬅️ Back ]
 ```
 
 #### /whoami
@@ -407,17 +516,19 @@ you ▸ /whoami
   │ 
   │ Access is managed by master control.
   └────────────────────────────────────────────────────
+  [ 🏠 Home ]
 you ▸ /whoami
   ┌─ bot ───────────────────────────────────────────────
   │ 👤 Your membership
   │ 
   │    Name: Priya Nair
   │    Access: end user (Telegram)
-  │    Web account: linked (#1878) — /myjobs, /mydefects and
+  │    Web account: linked (#445) — /myjobs, /mydefects and
   │    assignment alerts work
   │ 
   │ Access is managed by master control.
   └────────────────────────────────────────────────────
+  [ 🏠 Home ]
 you ▸ /whoami
   ┌─ bot ───────────────────────────────────────────────
   │ 👤 Your membership
@@ -429,6 +540,7 @@ you ▸ /whoami
   │ 
   │ Access is managed by master control.
   └────────────────────────────────────────────────────
+  [ 🏠 Home ]
 ```
 
 #### Event query: a quick option
@@ -448,13 +560,13 @@ you ▸ /events
   [ ✖️ Cancel ]
 you ▸ (taps Today)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ 📅 Today · Thu 26 Nov 2026
+  │ 📅 Today · Mon 30 Nov 2026
   │ 
   │ ❄️ ACMV
   │    🟡 Replace chiller filters — Level 3 Plant Room ACMV-001
-  │       🕒 Thu 26 Nov 09:00–17:00
+  │       🕒 Mon 30 Nov 09:00–17:00
   └────────────────────────────────────────────────────
-  [ 📅 New query ]  [ 🛠 Report a defect ]
+  [ 📅 New query ]  [ 🏠 Home ]
 ```
 
 #### Event query: type a date
@@ -487,15 +599,15 @@ you ▸ whenever
   │ Try 25 Nov, 25/11/2026 or 25 Nov - 30 Nov.
   └────────────────────────────────────────────────────
   [ ✖️ Cancel ]
-you ▸ 29 Nov
+you ▸ 03 Dec
   ┌─ bot ───────────────────────────────────────────────
-  │ 📅 Sun 29 Nov 2026
+  │ 📅 Thu 03 Dec 2026
   │ 
   │ ▫️ Event
   │    ⚪ Annual fire drill — Main lobby EVT-001
-  │       🕒 Sun 29 Nov 10:00–11:00
+  │       🕒 Thu 03 Dec 10:00–11:00
   └────────────────────────────────────────────────────
-  [ 📅 New query ]  [ 🛠 Report a defect ]
+  [ 📅 New query ]  [ 🏠 Home ]
 ```
 
 #### Reporting: it matches a scheduled item
@@ -561,7 +673,7 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Thu 26 Nov 2026 02:28
+  │    🕒 When: Mon 30 Nov 2026 02:00
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: Level 3 plant room
   │ 
@@ -576,11 +688,11 @@ you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ✅ Recorded against scheduled item ACMV-001.
   │ 
-  │ 🛠 Chiller filters look blocked  #1059
+  │ 🛠 Chiller filters look blocked  #176
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
-  [ 📅 New query ]  [ 🛠 Report a defect ]
+  [ 🛠 Report another ]  [ 🏠 Home ]
 ```
 
 #### Reporting: nothing similar, so a fresh report
@@ -660,7 +772,7 @@ you ▸ (taps Skip)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Wed 25 Nov 2026 23:28
+  │    🕒 When: Sun 29 Nov 2026 23:00
   │    🔧 Equipment type: 🚰 Plumbing & Sanitary
   │    📍 Location: Basement 2 pump room
   │    ⚙️ Equipment: Sump pump 3
@@ -677,11 +789,11 @@ you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ✅ New report created.
   │ 
-  │ 🛠 Water dripping from the main valve  #1060
+  │ 🛠 Water dripping from the main valve  #177
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
-  [ 📅 New query ]  [ 🛠 Report a defect ]
+  [ 🛠 Report another ]  [ 🏠 Home ]
 ```
 
 #### Reporting: it matches an earlier unscheduled report
@@ -733,7 +845,7 @@ you ▸ Cooling tower fan grinding again
   │ 🔎 Possible match 1 of 2  (92% similar)
   │ 
   │ 🛠 Earlier unscheduled report
-  │ #1058: Cooling tower fan is grinding loudly (Roof cooling tower
+  │ #175: Cooling tower fan is grinding loudly (Roof cooling tower
   │    2)
   │ 
   │ Why: same equipment type · reported around the same time ·
@@ -749,26 +861,26 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Thu 26 Nov 2026 02:28
+  │    🕒 When: Mon 30 Nov 2026 02:00
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: cooling tower 2 on the roof
   │ 
   │ Cooling tower fan grinding again
   │ 
-  │ Added to the earlier report #1058: Cooling tower fan is
-  │    grinding loudly (Roof cooling tower 2).
+  │ Added to the earlier report #175: Cooling tower fan is grinding
+  │    loudly (Roof cooling tower 2).
   └────────────────────────────────────────────────────
   [ ✅ Submit ]
   [ ⬅️ Back ]  [ ✖️ Cancel ]
 you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ ✅ Added to the earlier report #1058.
+  │ ✅ Added to the earlier report #175.
   │ 
-  │ 🛠 Cooling tower fan grinding again  #1061
+  │ 🛠 Cooling tower fan grinding again  #178
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
-  [ 📅 New query ]  [ 🛠 Report a defect ]
+  [ 🛠 Report another ]  [ 🏠 Home ]
 ```
 
 #### Back and Cancel
@@ -831,7 +943,7 @@ you ▸ (taps Cancel)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ❎ Cancelled. Nothing was logged.
   └────────────────────────────────────────────────────
-  [ 📅 New query ]  [ 🛠 Report a defect ]
+  [ 🛠 Report another ]  [ 🏠 Home ]
 ```
 
 #### /service
@@ -841,34 +953,15 @@ Every equipment type on one screen. Types come from the editable list.
 ```text
 you ▸ /service
   ┌─ bot ───────────────────────────────────────────────
-  │ 📋 Routine Maintenance Dashboard
+  │ ⚙️ Service
   │ 
-  │ ❄️ ACMV  (/acmv)
-  │    ⚪ 1   🟡 1   🟢 0   — 2 job(s)
-  │ 
-  │ 🛗 Lift & Escalator  (/lift)
-  │    ⚪ 1   🟡 0   🟢 0   — 1 job(s)
-  │ 
-  │ ⚡ Electrical  (/electrical)
-  │    ⚪ 1   🟡 0   🟢 0   — 1 job(s)
-  │ 
-  │ 🧯 Fire Protection  (/fire)
-  │    No jobs recorded
-  │ 
-  │ 🚰 Plumbing & Sanitary  (/plumbing)
-  │    No jobs recorded
-  │ 
-  │ ──────────────
-  │ Total: 4 job(s) · 0 completed
-  │ 
-  │ ⚪ Yet to start  🟡 In progress  🟢 Completed
-  │ Tap a category command above for full details.
+  │ See everything at once, or pick a trade.
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
+  [ 📋 Dashboard: all trades ]
   [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
   [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
   [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 #### /acmv  (and /lift, /electrical, /fire, /plumbing, /event)
@@ -884,24 +977,20 @@ you ▸ /acmv
   │    📍 Location: Level 3 Plant Room
   │    🔧 Type: Preventive maintenance
   │    📊 Status: In Progress
-  │    🗓 Est. completion: Week 4 November 2026
+  │    🗓 Est. completion: Week 5 November 2026
   │    🔁 Next job: -
   │ 
   │ ⚪ Cooling tower belt check  ACMV-002
   │    📍 Location: Roof
   │    🔧 Type: Preventive maintenance
   │    📊 Status: Yet to Start
-  │    🗓 Est. completion: Week 4 November 2026
+  │    🗓 Est. completion: Week 1 December 2026
   │    🔁 Next job: -
   │ 
   │ ──────────────
   │ 2 job(s) in this category · /service for the full dashboard
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 #### Tapping a button
@@ -917,17 +1006,13 @@ you ▸ (taps Lift)
   │    📍 Location: Block A lifts
   │    🔧 Type: Preventive maintenance
   │    📊 Status: Yet to Start
-  │    🗓 Est. completion: Week 4 November 2026
+  │    🗓 Est. completion: Week 1 December 2026
   │    🔁 Next job: -
   │ 
   │ ──────────────
   │ 1 job(s) in this category · /service for the full dashboard
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 #### /pending
@@ -940,13 +1025,13 @@ you ▸ /pending
   │ ⏳ Outstanding Jobs (all trades)
   │ 
   │ ❄️ ACMV
-  │    🟡 Replace chiller filters — Level 3 Plant Room — due Week 4
+  │    🟡 Replace chiller filters — Level 3 Plant Room — due Week 5
   │    November 2026
-  │    ⚪ Cooling tower belt check — Roof — due Week 4 November 2026
+  │    ⚪ Cooling tower belt check — Roof — due Week 1 December 2026
   │ 
   │ 🛗 Lift & Escalator
-  │    ⚪ Quarterly lift inspection — Block A lifts — due Week 4
-  │    November 2026
+  │    ⚪ Quarterly lift inspection — Block A lifts — due Week 1
+  │    December 2026
   │ 
   │ ⚡ Electrical
   │    ⚪ Thermal scan of main switchboard — MSB room — due Week 4
@@ -954,11 +1039,7 @@ you ▸ /pending
   │ 
   │ 5 outstanding job(s) in total.
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 #### /myjobs
@@ -970,20 +1051,12 @@ you ▸ /myjobs
   ┌─ bot ───────────────────────────────────────────────
   │ ✅ No maintenance jobs are assigned to you.
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 you ▸ /myjobs
   ┌─ bot ───────────────────────────────────────────────
   │ ✅ No maintenance jobs are assigned to you.
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 #### /defects
@@ -995,23 +1068,24 @@ you ▸ /defects
   ┌─ bot ───────────────────────────────────────────────
   │ 🛠 Open Defects
   │ 
-  │ 🔴 Cooling tower fan is grinding loudly  #1058
+  │ 🔴 Cooling tower fan is grinding loudly  #175
   │    📊 Status: Open
   │    🔸 Priority: medium
-  │    🗓 Reported: 26 Nov 2026
+  │    🗓 Reported: 30 Nov 2026
   │ 
-  │ 🔴 Water dripping from the main valve  #1060
+  │ 🔴 Water dripping from the main valve  #177
   │    📊 Status: Open
   │    🔺 Priority: high
-  │    🗓 Reported: 26 Nov 2026
+  │    🗓 Reported: 30 Nov 2026
   │ 
-  │ 🔴 Chiller filters look blocked  #1059
+  │ 🔴 Chiller filters look blocked  #176
   │    📊 Status: Open
   │    🔸 Priority: medium
-  │    🗓 Reported: 26 Nov 2026
+  │    🗓 Reported: 30 Nov 2026
   │ 
   │ 3 defect(s).
   └────────────────────────────────────────────────────
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 #### /calendar and /overdue
@@ -1023,38 +1097,30 @@ you ▸ /calendar
   ┌─ bot ───────────────────────────────────────────────
   │ 📅 Next 7 days
   │ 
-  │ Thu 26 Nov 2026 (today)
+  │ Mon 30 Nov 2026 (today)
   │    🟡 Replace chiller filters — Level 3 Plant Room ACMV-001 · due
   │ 
-  │ Fri 27 Nov 2026 (tomorrow)
+  │ Tue 01 Dec 2026 (tomorrow)
   │    ⚪ Quarterly lift inspection — Block A lifts LIFT-001 · due
   │ 
-  │ Sat 28 Nov 2026
+  │ Wed 02 Dec 2026
   │    ⚪ Cooling tower belt check — Roof ACMV-002 · due
   │ 
-  │ Sun 29 Nov 2026
+  │ Thu 03 Dec 2026
   │    ⚪ Annual fire drill — Main lobby EVT-001 · due
   │ 
   │ ⚠️ 1 overdue — see /overdue
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 you ▸ /overdue
   ┌─ bot ───────────────────────────────────────────────
   │ 📅 Overdue maintenance
   │ 
-  │ Mon 23 Nov 2026 (3 days overdue)
+  │ Fri 27 Nov 2026 (3 days overdue)
   │    ⚪ Thermal scan of main switchboard — MSB room ELEC-001 ·
   │    overdue
   └────────────────────────────────────────────────────
-  [ 📅 Event query ]  [ 🛠 Report a defect ]
-  [ ❄️ ACMV ]  [ 🛗 Lift & Escalator ]
-  [ ⚡ Electrical ]  [ 🧯 Fire Protection ]
-  [ 🚰 Plumbing & Sanitary ]
-  [ ⏳ Outstanding ]  [ 🔄 Refresh ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 #### /access  (master control only)
@@ -1084,11 +1150,11 @@ Sent to a linked member when a defect is assigned to their web account. Checked 
   ┌─ bot → Priya ───────────────────────────────────────
   │ 🔔 A defect has been assigned to you.
   │ 
-  │ 🔴 Water leak at B2 pump room  #1062
+  │ 🔴 Water leak at B2 pump room  #179
   │    📊 Status: Open
   │    🔺 Priority: high
   │    👷 Technician: Priya Nair
-  │    🗓 Reported: 26 Nov 2026
+  │    🗓 Reported: 30 Nov 2026
   │ 
   │ Steady drip from the main valve.
   │ 
@@ -1214,7 +1280,7 @@ on both an empty and an existing database.
 * No JSON-schema validation of CSVs yet (basic checks only).
 * Photos: the largest Telegram size at or under 400 KB, otherwise the smallest; no resizing.
 * The website monitors; it does not edit or delete scheduled items or reports (status changes happen elsewhere).
-* A command for an equipment type added while the bot is running works (`/<key>`), and its menu entry appears within a minute.
+* A command for an equipment type added while the bot is running works (`/<key>`), and it appears under Maintenance > Service within a minute.
 * Docker Compose and the Dockerfiles are validated (`docker compose config`) and the Mac launcher is tested against a fake Docker, but containers were **not run** in the build environment (no Docker daemon) and the Windows launcher was **not executed**. Try it on each platform before relying on it.
 * The launchers are not code-signed or notarised, so Mac and Windows show a first-run warning.
 
