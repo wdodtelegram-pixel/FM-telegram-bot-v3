@@ -187,8 +187,33 @@ def build():
 
     sc = fresh(app_bot)
     sc.say(5002, '/start')
-    out['menu'] = demo('/start: the guided menu',
-                       'The two guided flows lead every screen; the rest are shortcuts.', sc)
+    out['menu'] = demo('/start: the main menu',
+                       'A short welcome by name, one question, four buttons. Nothing else on screen.', sc)
+
+    sc = fresh(app_bot)
+    sc.say(5002, '/start')
+    sc.tap(5002, 'Maintenance', 'm:maint')
+    sc.tap(5002, 'Service', 'm:maint:service')
+    sc.tap(5002, 'ACMV', 'm:svc:acmv')
+    sc.tap(5002, 'Back', 'm:maint:service')
+    sc.tap(5002, 'Dashboard: all trades', 'm:svc:all')
+    out['menu_nav'] = demo('Drilling in: Maintenance > Service > a trade, or the dashboard',
+                           'Each tap opens the next level in the same message (edited in place). A result carries only '
+                           'Back and Home. Trades come from the live equipment types, so one added on the website '
+                           'appears here within a minute.', sc)
+
+    sc = fresh(app_bot)
+    sc.say(5002, '/start')
+    sc.tap(5002, 'Schedule', 'm:sch')
+    sc.tap(5002, 'Today', 'm:sch:today')
+    sc.tap(5002, 'Home', 'm:home')
+    sc.tap(5002, 'Defects', 'm:def')
+    sc.tap(5002, 'Home', 'm:home')
+    sc.tap(5002, 'Others', 'm:oth')
+    out['menu_other'] = demo('The other branches: Schedule, Defects, Others',
+                             'Schedule: find by date (guided), today, next 7 or 30 days, overdue. Defects: report one '
+                             '(guided), open defects, my defects. Others: my account, Access (master control only), help.', sc)
+
     sc = fresh(app_bot)
     sc.say(5002, '/whoami')
     sc.say(5004, '/whoami')
@@ -300,7 +325,7 @@ def build():
     return out
 
 
-ORDER = ['first_run', 'request', 'approve', 'menu', 'whoami', 'events_today', 'events_pick', 'report_scheduled', 'report_new',
+ORDER = ['first_run', 'request', 'approve', 'menu', 'menu_nav', 'menu_other', 'whoami', 'events_today', 'events_pick', 'report_scheduled', 'report_new',
          'report_merge', 'report_cancel', 'service', 'acmv', 'tap', 'pending', 'myjobs', 'defects', 'calendar',
          'access_cmd', 'alert']
 

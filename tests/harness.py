@@ -110,6 +110,20 @@ class Chat:
         return m[2] if m else ''
 
 
+def _buttons(m):
+    markup = m[4] if m and len(m) > 4 else None
+    return [b for row in (markup.inline_keyboard if markup else []) for b in row]
+
+
+def labels(m):
+    """Button labels of a logged message tuple, in order."""
+    return [b.text for b in _buttons(m)]
+
+
+def callbacks(m):
+    return [b.callback_data for b in _buttons(m)]
+
+
 def make_app():
     bot = FakeBot()
     app = build_application(None, bot=bot)

@@ -13,7 +13,7 @@ from core.actor import Actor
 from botapp.auth import require_member, resolve_actor_fields, state_for_chat
 from core.db import run_db
 from core.fm import catalog, formatters
-from botapp.ui import category_keyboard, reply, request_access_keyboard
+from botapp.ui import nav_keyboard, reply, request_access_keyboard
 
 logger = logging.getLogger(__name__)
 
@@ -24,25 +24,41 @@ def _welcome(chat_id):
     if fields is None:
         state = state_for_chat(chat_id)
         return formatters.access_state_message(state, chat_id), ('request' if state == 'none' else None)
-    return formatters.welcome_message(Actor.from_dict(fields)), 'menu'
+    return formatters.home_message(fields['name']), 'menu'
 
 
 async def start_command(update, context):
-    """/start and /help."""
+    """/start: welcome and the main menu (or the access request for a stranger)."""
     chat = update.effective_chat
     try:
         text, kind = await run_db(_welcome, chat.id)
-        keyboard = {'menu': category_keyboard, 'request': request_access_keyboard}.get(kind)
-        await reply(update, text, keyboard() if keyboard else None)
+        if kind == 'menu':
+            from botapp import menus
+            await reply(update, text, menus.home_keyboard())
+        else:
+            await reply(update, text, request_access_keyboard() if kind == 'request' else None)
     except Exception as exc:
         logger.exception('/start failed')
         await reply(update, formatters.error_message(exc))
 
 
 @require_member
-async def whoami_command(update, context, user):
+async def whoami_command(update, context, user, back=None):
     """/whoami -- who this chat is speaking as."""
-    await reply(update, formatters.whoami_message(user))
+    await reply(update, formatters.whoami_message(user), nav_keyboard(back=back))
+
+
+@require_member
+async def help_command(update, context, user):
+    """/help -- the typed shortcuts."""
+    await reply(update, formatters.help_message(user), nav_keyboard())
+
+
+@require_member
+async def menu_command(update, context, user):
+    """/menu -- back to the main menu."""
+    from botapp import menus
+    await menus.show(update, user, 'home')
 
 
 async def unknown_command(update, context):

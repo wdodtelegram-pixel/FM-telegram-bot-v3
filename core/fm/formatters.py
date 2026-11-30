@@ -46,24 +46,34 @@ def _schedule(job_date, note=None) -> str:
 # ---------------------------------------------------------------------------
 # Maintenance
 # ---------------------------------------------------------------------------
-def welcome_message(user=None) -> str:
-    """
-    The reply to /start and /help.
-
-    The category list is generated from the catalog rather than typed out, so
-    adding a sixth trade adds a sixth line here with no edit.
-    """
-    lines = [
-        "👷 <b>Building &amp; Facilities Management</b>",
+def home_message(name) -> str:
+    """The /start screen: a short welcome, what this is, and the one question."""
+    return "\n".join([
+        f"👋 Welcome, <b>{_esc(name)}</b>!",
         "",
-        "Maintenance schedules and building defects, in one place.",
-    ]
+        "🏢 <b>Building &amp; Facilities Management</b>",
+        "<i>Maintenance schedules and building defects, in one place.</i>",
+        "",
+        "What would you like to look at today?",
+    ])
 
+
+def menu_message(title, hint="What would you like to see?") -> str:
+    """A sub-menu heading: kept to two lines so the buttons are what you see."""
+    return f"{title}\n\n{hint}"
+
+
+def help_message(user=None) -> str:
+    """
+    /help: the typed-command shortcuts. The buttons cover everything; this is
+    for people who prefer typing. The trade list comes from the live catalog.
+    """
     if user is None:
         return access_state_message('none')
 
-    lines += [
-        f"Signed in as <b>{_esc(user.name)}</b>.",
+    lines = [
+        "⌨️ <b>Typed shortcuts</b>",
+        "<i>Everything is also reachable from the buttons: send /menu.</i>",
         "",
         "<b>Maintenance</b>",
         "/service — routine maintenance dashboard",
@@ -95,9 +105,8 @@ def welcome_message(user=None) -> str:
         *(["<b>Master control</b>", "/access — access requests and members", ""] if user.is_master else []),
         "<b>Other</b>",
         "/pending — all maintenance jobs not yet completed",
-        "/refresh — reload the latest data",
         "/whoami — show who you are signed in as",
-        "/help — show this menu again",
+        "/menu — back to the main menu",
     ]
 
     return "\n".join(lines)

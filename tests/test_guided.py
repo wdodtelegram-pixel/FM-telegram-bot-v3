@@ -187,8 +187,11 @@ def test_a_stranger_cannot_start_a_report_or_an_event_query(bot_world):
     assert Defect.query.filter(Defect.reporter_label == 'Nobody').count() == 0
 
 
-def test_the_menu_offers_both_guided_flows(bot_world):
+def test_start_offers_the_four_top_level_buttons_and_both_guided_flows_are_one_tap_away(bot_world):
+    from tests.harness import callbacks
     chat, _ = bot_world
     out = chat.say('/start')
-    assert 'Event query' in out[2] and 'Report a defect' in out[2]
-    assert 'Signed in as' in out[1]
+    assert 'Welcome, <b>Tess</b>' in out[1] and 'What would you like to look at today?' in out[1]
+    assert callbacks(out) == ['m:maint', 'm:def', 'm:sch', 'm:oth']
+    assert 'menu:report' in callbacks(chat.tap('m:def'))
+    assert 'menu:events' in callbacks(chat.tap('m:sch'))

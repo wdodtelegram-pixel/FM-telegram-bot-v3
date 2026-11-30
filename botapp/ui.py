@@ -9,8 +9,6 @@ modules stay short.
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from core.fm import catalog
-
 MAX_MESSAGE_LENGTH = 4096  # Telegram's hard limit
 
 
@@ -39,29 +37,19 @@ def split_message(text, limit=MAX_MESSAGE_LENGTH - 100):
     return chunks
 
 
-def category_keyboard():
+def nav_keyboard(back=None, home=True):
     """
-    The tappable trade grid under the dashboard.
+    The only buttons under a result: Back (to the menu it came from) and Home.
 
-    Typing /acmv works, but on a phone tapping is quicker. Two buttons per row
-    keeps the labels readable on a narrow screen. Generated from the catalog,
-    so a sixth trade appears here with no edit.
+    Deliberately minimal. The old keyboard repeated every trade and both guided
+    flows under every message, which buried the answer in buttons.
     """
-    buttons = [
-        InlineKeyboardButton(f"{meta['emoji']} {meta['name']}", callback_data=f"cat:{key}")
-        for key, meta in catalog.CATEGORIES.items()
-    ]
-    rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
-    # The two guided flows lead every screen, so nobody needs to know a command.
-    rows.insert(0, [
-        InlineKeyboardButton("📅 Event query", callback_data="menu:events"),
-        InlineKeyboardButton("🛠 Report a defect", callback_data="menu:report"),
-    ])
-    rows.append([
-        InlineKeyboardButton("⏳ Outstanding", callback_data="pending"),
-        InlineKeyboardButton("🔄 Refresh", callback_data="refresh"),
-    ])
-    return InlineKeyboardMarkup(rows)
+    row = []
+    if back:
+        row.append(InlineKeyboardButton("⬅️ Back", callback_data=back))
+    if home:
+        row.append(InlineKeyboardButton("🏠 Home", callback_data="m:home"))
+    return InlineKeyboardMarkup([row]) if row else None
 
 
 def request_access_keyboard():

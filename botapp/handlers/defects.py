@@ -7,7 +7,7 @@ Reporting a defect is the guided flow in handlers/guided.py (/report).
 import logging
 
 from botapp.auth import require_member
-from botapp.ui import reply
+from botapp.ui import nav_keyboard, reply
 from core.db import run_db
 from core.fm import formatters
 from core.services import defect_service
@@ -26,7 +26,7 @@ async def defects_command(update, context, user):
     """/defects -- open defects this user is allowed to see."""
     try:
         text = await run_db(_render_defects, user, False)
-        await reply(update, text)
+        await reply(update, text, nav_keyboard(back="m:def"))
     except Exception as exc:
         logger.exception('/defects failed')
         await reply(update, formatters.error_message(exc))
@@ -37,7 +37,7 @@ async def my_defects_command(update, context, user):
     """/mydefects -- defects assigned to the linked web account."""
     try:
         text = await run_db(_render_defects, user, True)
-        await reply(update, text)
+        await reply(update, text, nav_keyboard(back="m:def"))
     except Exception as exc:
         logger.exception('/mydefects failed')
         await reply(update, formatters.error_message(exc))

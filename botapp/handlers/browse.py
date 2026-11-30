@@ -17,7 +17,7 @@ import datetime
 from core import config
 from botapp.auth import require_member
 from core.db import run_db
-from botapp.ui import category_keyboard, reply
+from botapp.ui import nav_keyboard, reply
 from core.fm import formatters
 from core.services import maintenance_service
 
@@ -55,12 +55,19 @@ def _count_jobs():
 # --- handlers --------------------------------------------------------------
 @require_member
 async def service_command(update, context, user):
-    """/service -- the routine maintenance dashboard."""
+    """/service -- opens the Service menu (the dashboard, or one trade)."""
+    from botapp import menus
+    await menus.show(update, user, 'maint:service')
+
+
+@require_member
+async def service_dashboard(update, context, user):
+    """The routine maintenance dashboard: every trade on one screen."""
     try:
         text = await run_db(_render_dashboard)
-        await reply(update, text, category_keyboard())
+        await reply(update, text, nav_keyboard(back="m:maint:service"))
     except Exception as exc:
-        logger.exception('/service failed')
+        logger.exception('dashboard failed')
         await reply(update, formatters.error_message(exc))
 
 
@@ -75,7 +82,7 @@ async def category_command(update, context, user, key):
     """
     try:
         text = await run_db(_render_category, key)
-        await reply(update, text, category_keyboard())
+        await reply(update, text, nav_keyboard(back="m:maint:service"))
     except Exception as exc:
         logger.exception('/%s failed', key)
         await reply(update, formatters.error_message(exc))
@@ -86,7 +93,7 @@ async def pending_command(update, context, user):
     """/pending -- every job across all trades that is not yet completed."""
     try:
         text = await run_db(_render_pending)
-        await reply(update, text, category_keyboard())
+        await reply(update, text, nav_keyboard(back="m:maint"))
     except Exception as exc:
         logger.exception('/pending failed')
         await reply(update, formatters.error_message(exc))
@@ -97,7 +104,7 @@ async def my_jobs_command(update, context, user):
     """/myjobs -- outstanding maintenance assigned to you."""
     try:
         text = await run_db(_render_my_jobs, user.user_id)
-        await reply(update, text, category_keyboard())
+        await reply(update, text, nav_keyboard(back="m:maint"))
     except Exception as exc:
         logger.exception('/myjobs failed')
         await reply(update, formatters.error_message(exc))
@@ -118,7 +125,7 @@ async def refresh_command(update, context, user):
             update,
             f"🔄 <b>Up to date.</b>\n{count} maintenance job(s) in the system.\n\n"
             "<i>Data is read live from the database, so it is never stale.</i>",
-            category_keyboard(),
+            nav_keyboard(),
         )
     except Exception as exc:
         logger.exception('/refresh failed')
@@ -163,7 +170,7 @@ async def calendar_command(update, context, user, mode=None):
         mode = arg
     try:
         text = await run_db(_render_calendar, mode, config.today())
-        await reply(update, text, category_keyboard())
+        await reply(update, text, nav_keyboard(back="m:sch"))
     except Exception as exc:
         logger.exception('/calendar failed')
         await reply(update, formatters.error_message(exc))
