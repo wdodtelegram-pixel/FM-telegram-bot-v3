@@ -18,6 +18,16 @@ START IT
   in Telegram, and you are the administrator. After that, people who message the bot ask
   for access and you approve them in Telegram or on the website.
 
+YOUR FIRST LOGIN (there is no sign-up page on the website)
+  1. The launcher asks you to choose an EMAIL and a PASSWORD (10+ characters). Remember them:
+     they are your website login.
+  2. It prints a code like  ABCDE-FGHJK.  In Telegram, open your bot, send  /start  and then
+        /claim ABCDE-FGHJK
+     You are now the administrator ("master control"). The bot deletes your message.
+  3. On the website (http://localhost:3000) sign in with the email and password from step 1.
+  Lost the code, or closed the window before sending it? Run the Start file again for a new one.
+  Forgot the password? See "First sign-in" in README.md.
+
 IF YOUR COMPUTER WARNS YOU (the launchers are not code-signed)
   Mac:      "Start-Mac.command cannot be opened ... unidentified developer"
             -> right-click (or Control-click) the file, choose Open, then Open.

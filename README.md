@@ -34,7 +34,39 @@ Good to know, honestly:
 multi-architecture images to GitHub Container Registry and attaches the zip (`tools/make_release.py`) to a GitHub Release.
 `.github/workflows/ci.yml` runs the tests, builds the website and the images on every push.
 
-Contents: [Capabilities](#capabilities) · [Architecture](#system-architecture) · [Data](#data-three-stores) ·
+## First sign-in: creating the admin account
+
+**There is no sign-up page on the website, on purpose.** Anyone could reach a public sign-up, and the website controls
+everything, so the first admin is created on the machine that runs the app, and every later admin is promoted by an existing
+one. The first admin is made in three steps (the launcher walks you through all of them):
+
+1. **Choose your login.** The launcher asks for an **email** and a **password** (10 characters or more). The password is stored
+   only as a hash. Nothing is created yet: it is held, together with a one-time code, waiting for step 2.
+2. **Claim it in Telegram.** The launcher prints a code such as `ABCDE-FGHJK`. Open your bot and send `/start`, then
+   `/claim ABCDE-FGHJK`. You become **master control** and the website login from step 1 is created and linked to you. The
+   bot deletes your `/claim` message so the code does not stay in the chat.
+3. **Sign in to the website.** Open <http://localhost:3000> (the launcher opens it) and sign in with the email and password from
+   step 1. You land on the dashboard.
+
+The code works once, expires in 24 hours, locks after 10 wrong tries, and stops working the moment any master control exists.
+
+| If this happens | Do this |
+|---|---|
+| You closed the launcher before sending the code | Run the launcher again: it prints a new code. (`docker compose run --rm migrate python -m botapp.admin first-run` does the same by hand.) |
+| "That code is not right" / "expired" / "too many wrong codes" | Run the launcher again for a fresh code. |
+| "This system is already set up" | A master control already exists. Ask them to approve you (see below). |
+| Website says "Incorrect email or password" | Use the email and password from step 1. Passwords are case-sensitive. |
+| Website says "does not have website access" | The account is not an approved **master control** member. Master control can promote you on the *Access* page. |
+| You forgot the password | On the host: `python -m botapp.admin web-login <YOUR_TELEGRAM_ID> you@example.com --reset` (with Docker: prefix `docker compose run --rm migrate`). It prompts for a new password. |
+
+**Adding more people later**
+* **Another admin (website access):** they message the bot and tap *Request access*. An existing master control taps
+  **Approve as master** in Telegram, or approves them on the website's *Access* page. They then need a website login, which an
+  existing admin creates with `python -m botapp.admin web-login <THEIR_TELEGRAM_ID> their@email.com` (it asks for a password to
+  hand over; they can be reset later with `--reset`).
+* **An ordinary user (Telegram only):** the same request, then **Approve**. No website login is needed or possible.
+
+Contents: [First sign-in](#first-sign-in-creating-the-admin-account) · [Capabilities](#capabilities) · [Architecture](#system-architecture) · [Data](#data-three-stores) ·
 [Access flow](#access-flow) · [Guided flows](#guided-telegram-flows) · [Website](#the-website) ·
 [Demos](#demos-what-it-looks-like-in-telegram) · [Setup](#setup) · [Administration](#administration-cli) ·
 [Tests](#tests) · [Limits](#known-limitations) · [Ideas](#ideas-not-built)
@@ -1196,7 +1228,8 @@ cd web && npm install && npm run dev                 # the website  (separate te
 **With the launcher this is automatic.** By hand, the safest way is the setup code:
 `python -m botapp.admin first-run` asks for an email and password and prints a one-time code; send `/claim CODE` to your bot
 and you are master control with a website login. The code is single-use, expires in 24 hours, locks after 10 wrong guesses,
-only hashes are stored, and it stops working the moment any master control exists. Or, the manual way:
+only hashes are stored, and it stops working the moment any master control exists. See
+[First sign-in](#first-sign-in-creating-the-admin-account) for the walkthrough and what to do when it goes wrong. Or, the manual way:
 
 1. Send `/start` to your bot; it offers *Request access*. Tap it (this also tells you your Telegram ID).
 2. On the host: `python -m botapp.admin requests` then `python -m botapp.admin approve <TELEGRAM_ID> --master`
