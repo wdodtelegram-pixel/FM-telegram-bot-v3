@@ -86,6 +86,7 @@ Contents: [First sign-in](#first-sign-in-creating-the-admin-account) · [Capabil
 | 7 | **A layered, uncluttered menu**: `/start` greets you by name and offers Maintenance, Defects, Schedule, Others; each opens its sub-menu in place (Maintenance > Service > dashboard or a trade). Typed shortcuts still work | buttons; `/menu` `/service` `/acmv` `/defects` `/calendar` | members |
 | 8 | **Assign any item to a person** (scheduled item, event or defect), including a Telegram-only end user. They get a Telegram message when it is assigned, and a reminder the day before a scheduled item is due. The assignee shows in Telegram and on the website | website → Telegram | master control assigns; the assignee is any member |
 | 8b | **Edit, add and delete from the website**: every field of a scheduled item or event, and of a defect report (status, priority, type, location, equipment, time), plus *New item* | website | master control |
+| 8d | **Upcoming overview in Telegram**: every not-done maintenance item in one list (Maintenance > Upcoming, or `/upcoming`), overdue first, with a **sort by date** button (soonest / latest / by trade), filter chips (all, overdue, this week, this month) and paging | Telegram | members |
 | 8c | **Major maintenance**: a separate tab and table for overhauls, replacements and refurbishments (project name, scope, contractor, building, start and end, assigned person). **No budget, no status**: the dates decide the phase (upcoming, ongoing, finished). Add, edit, delete, assign and **import from CSV** on the website; members see a read-only list in Telegram (`/major`). Kept out of the routine dashboard, overdue list and calendar | website; Telegram `/major` | master control edits; members view |
 | 9 | Guided flows with Back / Cancel on every step, a 30-minute timeout, typed dates ("25 Nov 14:30") | Telegram | members |
 
@@ -388,6 +389,7 @@ you ▸ (taps Maintenance)
   │ 
   │ What would you like to see?
   └────────────────────────────────────────────────────
+  [ 📅 Upcoming ]
   [ ⚙️ Service ]
   [ 🏗 Major maintenance ]
   [ ⏳ Outstanding ]  [ 👤 My jobs ]
@@ -559,7 +561,7 @@ you ▸ /whoami
   │ 
   │    Name: Priya Nair
   │    Access: end user (Telegram)
-  │    Web account: linked (#2479) — /myjobs, /mydefects and
+  │    Web account: linked (#3473) — /myjobs, /mydefects and
   │    assignment alerts work
   │ 
   │ Access is managed by master control.
@@ -706,7 +708,7 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Thu 03 Dec 2026 14:54
+  │    🕒 When: Thu 03 Dec 2026 15:18
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: Level 3 plant room
   │ 
@@ -721,7 +723,7 @@ you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ✅ Recorded against scheduled item ACMV-001.
   │ 
-  │ 🛠 Chiller filters look blocked  #822
+  │ 🛠 Chiller filters look blocked  #1086
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -843,7 +845,7 @@ you ▸ Cooling tower fan grinding again
   │ 🔎 Possible match 1 of 2  (92% similar)
   │ 
   │ 🛠 Earlier unscheduled report
-  │ #821: Cooling tower fan is grinding loudly (Roof cooling tower
+  │ #1085: Cooling tower fan is grinding loudly (Roof cooling tower
   │    2)
   │ 
   │ Why: same equipment type · reported around the same time ·
@@ -859,22 +861,22 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Thu 03 Dec 2026 14:54
+  │    🕒 When: Thu 03 Dec 2026 15:18
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: cooling tower 2 on the roof
   │ 
   │ Cooling tower fan grinding again
   │ 
-  │ Added to the earlier report #821: Cooling tower fan is grinding
-  │    loudly (Roof cooling tower 2).
+  │ Added to the earlier report #1085: Cooling tower fan is
+  │    grinding loudly (Roof cooling tower 2).
   └────────────────────────────────────────────────────
   [ ✅ Submit ]
   [ ⬅️ Back ]  [ ✖️ Cancel ]
 you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ ✅ Added to the earlier report #821.
+  │ ✅ Added to the earlier report #1085.
   │ 
-  │ 🛠 Cooling tower fan grinding again  #823
+  │ 🛠 Cooling tower fan grinding again  #1087
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -1079,12 +1081,12 @@ you ▸ /defects
   ┌─ bot ───────────────────────────────────────────────
   │ 🛠 Open Defects
   │ 
-  │ 🔴 Cooling tower fan is grinding loudly  #821
+  │ 🔴 Cooling tower fan is grinding loudly  #1085
   │    📊 Status: Open
   │    🔸 Priority: medium
   │    🗓 Reported: 03 Dec 2026
   │ 
-  │ 🔴 Chiller filters look blocked  #822
+  │ 🔴 Chiller filters look blocked  #1086
   │    📊 Status: Open
   │    🔸 Priority: medium
   │    🗓 Reported: 03 Dec 2026
@@ -1154,7 +1156,7 @@ Anyone with access can be assigned, including a Telegram-only end user. They are
   ┌─ bot → Tess ────────────────────────────────────────
   │ 🔔 A defect has been assigned to you.
   │ 
-  │ 🔴 Water leak at B2 pump room  #824
+  │ 🔴 Water leak at B2 pump room  #1088
   │    📊 Status: Open
   │    🔺 Priority: high
   │    👤 Assigned to: Tess Tan
@@ -1330,6 +1332,68 @@ you ▸ /myjobs
   │ 
   │ 3 item(s) assigned to you.
   └────────────────────────────────────────────────────
+  [ ⬅️ Back ]  [ 🏠 Home ]
+```
+
+#### /upcoming  (Maintenance > Upcoming)
+
+Everything not yet done, in one list, with the counts on top. Overdue work is flagged 🔴 and sorts to the top; the next 7 days are 🟡. The sort button cycles Soonest first, Latest first and By trade; the filter chips show All, Overdue, This week or This month; long lists are paged (8 per page) with Prev and Next. Done items, switched-off trades and Major maintenance are not in it.
+
+```text
+you ▸ /upcoming
+  ┌─ bot ───────────────────────────────────────────────
+  │ 📅 Upcoming maintenance
+  │ 1 overdue · 4 this week · 5 not done
+  │ Showing: All · Sorted: Soonest first
+  │ 
+  │ 🔴 Mon 30 Nov  (3 days overdue) — Hedge trimming
+  │       Entrance drive · Zone 2 · LAND-001 · Monthly
+  │ 🟡 Thu 03 Dec  (today) — Replace chiller filters
+  │       Level 3 Plant Room · ACMV-001 · Quarterly
+  │ 🟡 Fri 04 Dec  (tomorrow) — Lawn mowing and edging
+  │       Podium garden · Zone 1 · LAND-002 · Weekly
+  │ 🟡 Fri 04 Dec  (tomorrow) — Quarterly lift inspection
+  │       Block A lifts · LIFT-001 · Quarterly
+  │ 🟡 Sat 05 Dec  (in 2 days) — Cooling tower belt check
+  │       Roof · ACMV-002 · Monthly
+  └────────────────────────────────────────────────────
+  [ ↕ Sort: Soonest first ]
+  [ ✔ All ]  [ 🔴 Overdue ]
+  [ 🟡 This week ]  [ 🗓 This month ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
+you ▸ (taps Sort: Soonest first)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 📅 Upcoming maintenance
+  │ 1 overdue · 4 this week · 5 not done
+  │ Showing: All · Sorted: Latest first
+  │ 
+  │ 🟡 Sat 05 Dec  (in 2 days) — Cooling tower belt check
+  │       Roof · ACMV-002 · Monthly
+  │ 🟡 Fri 04 Dec  (tomorrow) — Lawn mowing and edging
+  │       Podium garden · Zone 1 · LAND-002 · Weekly
+  │ 🟡 Fri 04 Dec  (tomorrow) — Quarterly lift inspection
+  │       Block A lifts · LIFT-001 · Quarterly
+  │ 🟡 Thu 03 Dec  (today) — Replace chiller filters
+  │       Level 3 Plant Room · ACMV-001 · Quarterly
+  │ 🔴 Mon 30 Nov  (3 days overdue) — Hedge trimming
+  │       Entrance drive · Zone 2 · LAND-001 · Monthly
+  └────────────────────────────────────────────────────
+  [ ↕ Sort: Latest first ]
+  [ ✔ All ]  [ 🔴 Overdue ]
+  [ 🟡 This week ]  [ 🗓 This month ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
+you ▸ (taps Overdue)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 📅 Upcoming maintenance
+  │ 1 overdue · 4 this week · 5 not done
+  │ Showing: Overdue · Sorted: Latest first
+  │ 
+  │ 🔴 Mon 30 Nov  (3 days overdue) — Hedge trimming
+  │       Entrance drive · Zone 2 · LAND-001 · Monthly
+  └────────────────────────────────────────────────────
+  [ ↕ Sort: Latest first ]
+  [ All ]  [ ✔ 🔴 Overdue ]
+  [ 🟡 This week ]  [ 🗓 This month ]
   [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
