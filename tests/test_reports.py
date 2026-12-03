@@ -19,9 +19,9 @@ def actor(member_id=1, user_id=None):
     return Actor(member_id=member_id, name='Pat', user_id=user_id, tier='end_user')
 
 
-def job(acmv, ref, desc, loc, start, end, status='Yet to Start'):
+def job(acmv, ref, desc, loc, start, end):
     j = MaintenanceJob(job_ref=ref, category=acmv.name, equipment_type_id=acmv.id, description=desc,
-                       location=loc, maintenance_type='Preventive', status=status,
+                       location=loc,
                        starts_at=start, ends_at=end)
     MaintenanceJob.query.session.add(j)
     MaintenanceJob.query.session.flush()

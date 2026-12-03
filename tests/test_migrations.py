@@ -51,7 +51,10 @@ def test_an_empty_database_gets_the_whole_schema_and_the_seeded_types(scratch_db
             'bot_members', 'bot_notification_log'} <= tables
     with eng.connect() as c:
         keys = [r[0] for r in c.execute(text('SELECT key FROM equipment_types ORDER BY sort_order'))]
-    assert keys == ['acmv', 'lift', 'electrical', 'fire', 'plumbing', 'event']
+    assert keys == ['acmv', 'lift', 'electrical', 'fire', 'plumbing', 'event', 'landscaping']
+    with eng.connect() as c:
+        active = [r[0] for r in c.execute(text('SELECT key FROM equipment_types WHERE active ORDER BY sort_order'))]
+    assert active == ['acmv', 'lift', 'event', 'landscaping']      # the old three are switched off, not deleted
     cols = {c['name'] for c in inspect(eng).get_columns('defects')}
     assert {'kind', 'occurred_at', 'location', 'specific_equipment', 'maintenance_job_id', 'merged_into_id',
             'bot_reporter_id', 'reporter_label'} <= cols
@@ -124,4 +127,32 @@ def test_0010_moves_existing_assignments_to_members_without_re_announcing_them(s
     assert [tuple(x) for x in logs] == [('defect', mid, True), ('job', mid, True)]   # already announced
     # and the whole chain still goes down and up again
     assert alembic(scratch_db, 'downgrade', '0009').returncode == 0
+    assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
+
+
+def test_0011_switches_off_three_trades_keeps_their_data_and_turns_completed_into_done(scratch_db):
+    assert alembic(scratch_db, 'upgrade', '0010').returncode == 0
+    eng = create_engine(scratch_db)
+    with eng.begin() as c:
+        for ref, cat, status in (('E-1', 'Electrical', 'Completed'), ('A-1', 'ACMV', 'In Progress')):
+            c.execute(text("INSERT INTO maintenance_jobs (job_ref, category, description, location, status, "
+                           "maintenance_type, equipment_type_id) SELECT :r, :c, 'x', 'L1', "
+                           "CAST(:s AS maintenance_statuses), 'Preventive', t.id FROM equipment_types t WHERE t.name = :c"),
+                      {'r': ref, 'c': cat, 's': status})
+    r = alembic(scratch_db, 'upgrade', 'head')
+    assert r.returncode == 0, r.stderr
+    with eng.connect() as c:
+        rows = c.execute(text("SELECT job_ref, done, status IS NOT NULL FROM maintenance_jobs ORDER BY job_ref")).all()
+        types = dict(c.execute(text("SELECT key, active FROM equipment_types")).all())
+        zone_ok = c.execute(text("SELECT count(*) FROM pg_constraint WHERE conname = 'ck_maintenance_jobs_zone'")).scalar()
+    assert [tuple(x) for x in rows] == [('A-1', False, True), ('E-1', True, True)]     # old data kept
+    assert types['electrical'] is False and types['fire'] is False and types['plumbing'] is False
+    assert types['landscaping'] is True and types['acmv'] is True and zone_ok == 1
+    # status and type are optional now
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO maintenance_jobs (job_ref, category, description, location) VALUES ('N-1', 'ACMV', 'x', 'L')"))
+    # and it reverses and re-applies
+    assert alembic(scratch_db, 'downgrade', '0010').returncode == 0
+    with eng.connect() as c:
+        assert dict(c.execute(text("SELECT key, active FROM equipment_types")).all()).get('fire') is True
     assert alembic(scratch_db, 'upgrade', 'head').returncode == 0

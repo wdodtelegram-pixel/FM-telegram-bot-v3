@@ -24,9 +24,8 @@ def _defect(session, world, member=None):
 
 
 def _job(session, member=None, ref='NT-1', **kw):
-    kw.setdefault('status', 'Yet to Start')
     j = MaintenanceJob(job_ref=ref, category='ACMV', description='Filter', location='L3',
-                       maintenance_type='Preventive', **kw)
+                       **kw)
     session.add(j); session.flush()
     if member:
         asg.assign('job', j, member.id)
@@ -108,7 +107,7 @@ def test_no_reminder_when_not_due_yet_when_completed_or_overdue_is_flagged(sessi
     m = _member(session)
     late = datetime.timedelta(hours=7)
     far = _job(session, m, 'NT-1', starts_at=datetime.datetime(2026, 12, 20, 9, 0))
-    done = _job(session, m, 'NT-2', starts_at=datetime.datetime(2026, 12, 4, 9, 0), status='Completed')
+    done = _job(session, m, 'NT-2', starts_at=datetime.datetime(2026, 12, 4, 9, 0), done=True)
     over = _job(session, m, 'NT-3', starts_at=datetime.datetime(2026, 11, 25, 9, 0))
     for j in (far, over):
         n.record_result('job', j.id, m.id, True)

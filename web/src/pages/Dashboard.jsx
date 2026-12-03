@@ -48,11 +48,11 @@ export default function Dashboard() {
 
       <Card title="By equipment type">
         <Table>
-          <thead><tr><Th>Type</Th><Th>Scheduled</Th><Th>Still open</Th><Th>Defect reports</Th></tr></thead>
+          <thead><tr><Th>Type</Th><Th>Scheduled</Th><Th>Not done</Th><Th>Overdue</Th><Th>Defect reports</Th></tr></thead>
           <tbody>
             {s.by_type.map((t) => (
               <tr key={t.key}>
-                <Td>{t.emoji} {t.name}</Td><Td>{t.scheduled_total}</Td><Td>{t.scheduled_open}</Td><Td>{t.reports}</Td>
+                <Td>{t.emoji} {t.name}</Td><Td>{t.scheduled_total}</Td><Td>{t.scheduled_open}</Td><Td className={t.scheduled_overdue ? "text-red-700 font-medium" : ""}>{t.scheduled_overdue}</Td><Td>{t.reports}</Td>
               </tr>
             ))}
           </tbody>

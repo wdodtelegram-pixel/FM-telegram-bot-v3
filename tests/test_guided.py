@@ -29,7 +29,7 @@ def seed_job(ref='G-1', desc='Replace chiller filters', loc='Level 3 Plant Room'
     now = config.now()
     t = equipment.get_by_key_or_name('acmv')
     j = MaintenanceJob(job_ref=ref, category=t.name, equipment_type_id=t.id, description=desc,
-                       location=loc, maintenance_type='Preventive', status='Yet to Start',
+                       location=loc,
                        starts_at=now + datetime.timedelta(hours=hours_ahead - 2),
                        ends_at=now + datetime.timedelta(hours=hours_ahead + span))
     MaintenanceJob.query.session.add(j); MaintenanceJob.query.session.flush()

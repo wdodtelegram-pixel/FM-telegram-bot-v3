@@ -15,6 +15,7 @@ import html
 import math
 from typing import Any
 
+from core import config
 from core.fm import catalog
 from core.fm.date_utils import to_week_format
 
@@ -104,7 +105,7 @@ def help_message(user=None) -> str:
         "",
         *(["<b>Master control</b>", "/access — access requests and members", ""] if user.is_master else []),
         "<b>Other</b>",
-        "/pending — all maintenance jobs not yet completed",
+        "/pending — everything not yet ticked done",
         "/whoami — show who you are signed in as",
         "/menu — back to the main menu",
     ]
@@ -122,77 +123,97 @@ def dashboard_message(summary: dict) -> str:
         "",
     ]
 
-    grand_total = 0
-    grand_done = 0
+    total = done = overdue = week = 0
 
     for key, meta in catalog.CATEGORIES.items():
         stats = summary.get(key, {})
-        total = stats.get("total", 0)
-        done = stats.get(catalog.STATUS_COMPLETED, 0)
-        grand_total += total
-        grand_done += done
+        n = stats.get("total", 0)
+        total += n
+        done += stats.get("done", 0)
+        overdue += stats.get("overdue", 0)
+        week += stats.get("week", 0)
 
         lines.append(f"{meta['emoji']} <b>{meta['name']}</b>  (/{key})")
 
-        if total == 0:
-            lines.append("   No jobs recorded")
+        if n == 0:
+            lines.append("   No items recorded")
         else:
             lines.append(
-                f"   ⚪ {stats.get(catalog.STATUS_YET_TO_START, 0)}   "
-                f"🟡 {stats.get(catalog.STATUS_IN_PROGRESS, 0)}   "
-                f"🟢 {done}   "
-                f"— {total} job(s)"
+                f"   🔴 {stats.get('overdue', 0)} overdue   "
+                f"🟡 {stats.get('week', 0)} due this week   "
+                f"✅ {stats.get('done', 0)} done   "
+                f"— {n} item(s)"
             )
         lines.append("")
 
     lines.append("──────────────")
-    lines.append(f"<b>Total:</b> {grand_total} job(s) · {grand_done} completed")
+    lines.append(f"<b>Total:</b> {total} item(s) · {done} done · {overdue} overdue · {week} due this week")
     lines.append("")
-    lines.append("<i>⚪ Yet to start  🟡 In progress  🟢 Completed</i>")
-    lines.append("Tap a category command above for full details.")
+    lines.append("<i>🔴 Overdue  🟡 Due in the next 7 days  ✅ Done</i>")
+    lines.append("Tap a trade command above for the details.")
 
     return "\n".join(lines)
 
 
-def _job_block(job) -> str:
+def job_icon(job, today=None) -> str:
+    """✅ done, 🔴 overdue (past its due date), ⚪ upcoming."""
+    if job.done:
+        return "✅"
+    due = job.due_date
+    if due is not None and due < (today or config.today()):
+        return "🔴"
+    return "⚪"
+
+
+def _job_block(job, show_zone=True) -> str:
     """
     Render one maintenance job as a compact block.
 
     Shared by the category view and /myjobs so a job always looks the same.
     """
-    icon = catalog.status_icon(job.status)
     lines = [
-        f"{icon} <b>{_esc(job.description)}</b>  <code>{_esc(job.job_ref)}</code>",
+        f"{job_icon(job)} <b>{_esc(job.description)}</b>  <code>{_esc(job.job_ref)}</code>",
         f"   📍 Location: {_esc(job.location)}",
-        f"   🔧 Type: {_esc(job.maintenance_type)} maintenance",
-        f"   📊 Status: {_esc(job.status)}",
-        f"   🗓 Est. completion: {_schedule(job.estimated_completion, job.schedule_note)}",
-        f"   🔁 Next job: {_schedule(job.next_job_date)}",
+        f"   🗓 Due: {_schedule(job.due_date, job.schedule_note)}",
+        f"   🔁 Frequency: {_esc(job.frequency) if job.frequency else '-'}",
     ]
+    if job.zone and show_zone:
+        lines.insert(2, f"   🗺 Zone: {job.zone}")
     if job.building is not None:
         lines.insert(2, f"   🏢 Building: {_esc(job.building.name)}")
+    if job.done:
+        lines.append("   ✅ Done")
     if job.assignee is not None:
         lines.append(f"   👤 Assigned to: {_esc(job.assignee.display_name)}")
     return "\n".join(lines)
 
 
 def category_message(category_key: str, jobs) -> str:
-    """The reply to /acmv, /lift, /electrical, /fire and /plumbing."""
+    """The reply to a trade command (/acmv, /lift, /landscaping, ...). Landscaping is grouped by zone."""
     meta = catalog.CATEGORIES[category_key]
     header = f"{meta['emoji']} <b>{meta['name'].upper()} — Routine Maintenance</b>"
 
     if not jobs:
         return (
             f"{header}\n\n"
-            "No jobs are currently recorded for this category.\n"
+            "No items are currently recorded for this category.\n"
             "Use /service to see all categories."
         )
 
-    blocks = [_job_block(job) for job in jobs]
     footer = (
         "──────────────\n"
-        f"<i>{len(jobs)} job(s) in this category · /service for the full dashboard</i>"
+        f"<i>{len(jobs)} item(s) in this category · /service for the full dashboard</i>"
     )
+    if category_key == catalog.ZONE_CATEGORY_KEY:
+        sections = []
+        for zone in (*catalog.ZONES, None):
+            rows = [j for j in jobs if j.zone == zone]
+            if rows:
+                sections.append(f"🗺 <b>{'Zone ' + str(zone) if zone else 'No zone set'}</b>\n\n"
+                                + "\n\n".join(_job_block(j, show_zone=False) for j in rows))
+        return f"{header}\n\n" + "\n\n".join(sections) + f"\n\n{footer}"
+
+    blocks = [_job_block(job) for job in jobs]
     return f"{header}\n\n" + "\n\n".join(blocks) + f"\n\n{footer}"
 
 
@@ -203,11 +224,11 @@ def pending_message(jobs) -> str:
     """
     if not jobs:
         return (
-            "✅ <b>No outstanding jobs.</b>\n"
-            "Every maintenance job is marked completed."
+            "✅ <b>No outstanding items.</b>\n"
+            "Everything is ticked done."
         )
 
-    lines = ["⏳ <b>Outstanding Jobs (all trades)</b>", ""]
+    lines = ["⏳ <b>Outstanding (all trades)</b>", ""]
 
     for key, meta in catalog.CATEGORIES.items():
         rows = [job for job in jobs if job.category == meta["name"]]
@@ -217,14 +238,14 @@ def pending_message(jobs) -> str:
         lines.append(f"{meta['emoji']} <b>{meta['name']}</b>")
         for job in rows:
             lines.append(
-                f"   {catalog.status_icon(job.status)} "
+                f"   {job_icon(job)} "
                 f"{_esc(job.description)} — "
                 f"{_esc(job.location)} — "
-                f"due {_schedule(job.estimated_completion, job.schedule_note)}"
+                f"due {_schedule(job.due_date, job.schedule_note)}"
             )
         lines.append("")
 
-    lines.append(f"<i>{len(jobs)} outstanding job(s) in total.</i>")
+    lines.append(f"<i>{len(jobs)} outstanding item(s) in total.</i>")
     return "\n".join(lines)
 
 
@@ -341,7 +362,7 @@ def defect_assigned_message(defect) -> str:
 # ---------------------------------------------------------------------------
 CALENDAR_MAX_ENTRIES = 60
 
-_KIND_LABEL = {'due': 'due', 'next': 'next service', 'overdue': 'overdue'}
+_KIND_LABEL = {'due': 'due', 'overdue': 'overdue'}
 
 
 def calendar_message(title, entries, today, empty, overdue_count=0, show_overdue_hint=True) -> str:
@@ -364,7 +385,7 @@ def calendar_message(title, entries, today, empty, overdue_count=0, show_overdue
                     lines.append("")
                 current = day
                 lines.append(f"<b>{_day_heading(day, today)}</b>")
-            icon = catalog.status_icon(job.status)
+            icon = job_icon(job, today)
             lines.append(
                 f"   {icon} {_esc(job.description)} — {_esc(job.location)} "
                 f"<code>{_esc(job.job_ref)}</code> · <i>{_KIND_LABEL[kind]}</i>"
@@ -475,7 +496,7 @@ def _span(job) -> str:
     if s or e:
         t = s or e
         return f"{t:%a %d %b} {t:%H:%M}" if (t.hour or t.minute) else f"{t:%a %d %b}"
-    due = job.next_job_date or job.estimated_completion
+    due = job.due_date
     return f"{due:%a %d %b}" if due else "no date"
 
 
@@ -503,7 +524,7 @@ def events_message(title, jobs, empty="Nothing is scheduled in that period.") ->
         for job in rows:
             if shown >= CALENDAR_MAX_ENTRIES:
                 break
-            lines.append(f"   {catalog.status_icon(job.status)} {_esc(job.description)} — "
+            lines.append(f"   {job_icon(job)} {_esc(job.description)} — "
                          f"{_esc(job.location)} <code>{_esc(job.job_ref)}</code>")
             lines.append(f"      🕒 {_span(job)}")
             shown += 1

@@ -18,7 +18,7 @@ import datetime
 
 from sqlalchemy import (
     BigInteger, Boolean, Column, Date, DateTime, Enum, ForeignKey, Integer,
-    String, Text, UniqueConstraint,
+    String, Text, UniqueConstraint, cast, func, text,
 )
 from sqlalchemy.orm import relationship
 
@@ -125,13 +125,22 @@ class MaintenanceJob(Base):
     description = Column(Text, nullable=False)
     location = Column(String, nullable=False)
     building_id = Column(Integer, ForeignKey('buildings.id'), nullable=True)
+    # Retired (migration 0011): Type and Status are no longer used. The columns stay,
+    # optional, so the migration is reversible and the BMS web app's table still matches.
     maintenance_type = Column(_enum('Preventive', 'Corrective', name='maintenance_types'),
-                              nullable=False)
+                              nullable=True)
     status = Column(_enum('Yet to Start', 'In Progress', 'Completed', name='maintenance_statuses'),
-                    nullable=False)
+                    nullable=True)
     estimated_completion = Column(Date, nullable=True)
-    next_job_date = Column(Date, nullable=True)
+    next_job_date = Column(Date, nullable=True)           # retired: replaced by `frequency`
     schedule_note = Column(String, nullable=True)
+    # How often it recurs (core.fm.catalog.FREQUENCIES) and, for Landscaping, the zone 1-4.
+    frequency = Column(String(16), nullable=True)
+    zone = Column(Integer, nullable=True)
+    # Ticked on the website when the work is done. Not a status: a plain tick, with who and when.
+    done = Column(Boolean, default=False, nullable=False, server_default=text('false'))
+    done_at = Column(DateTime, nullable=True)
+    done_by_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
     assigned_technician_id = Column(Integer, ForeignKey('users.id'), nullable=True)
     assigned_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
     # The merged scheduled store (scheduled maintenance + events). A scheduled
@@ -143,6 +152,22 @@ class MaintenanceJob(Base):
     building = relationship('Building', backref='maintenance_jobs')
     technician = relationship('User', foreign_keys=[assigned_technician_id])
     assignee = relationship('BotMember', foreign_keys=[assigned_member_id])
+
+    @property
+    def due_date(self):
+        """When it is due: the stated due date, else the end, else the start."""
+        if self.estimated_completion:
+            return self.estimated_completion
+        if self.ends_at:
+            return self.ends_at.date()
+        if self.starts_at:
+            return self.starts_at.date()
+        return None
+
+    @classmethod
+    def due_expr(cls):
+        """The same, as a SQL expression (for filters and ordering)."""
+        return func.coalesce(cls.estimated_completion, cast(cls.ends_at, Date), cast(cls.starts_at, Date))
 
 
 # ---------------------------------------------------------------------------

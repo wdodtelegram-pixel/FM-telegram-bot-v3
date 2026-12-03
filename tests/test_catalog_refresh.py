@@ -43,10 +43,10 @@ def test_nothing_changes_and_no_menu_churn_when_the_types_did_not_change(session
 def test_a_disabled_type_disappears_from_the_menu(session, world):
     equipment.load_catalog()
     app, bot = make_app()
-    equipment.update_type(equipment.get_by_key_or_name('fire').id, active=False)
+    equipment.update_type(equipment.get_by_key_or_name('lift').id, active=False)
     ctx = MagicMock(); ctx.bot = bot
     bot._loop.run_until_complete(refresh_catalog(ctx))
-    assert 'fire' not in catalog.CATEGORIES
+    assert 'lift' not in catalog.CATEGORIES
 
 
 def test_the_telegram_command_list_is_short_and_starts_with_the_menu():

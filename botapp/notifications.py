@@ -26,12 +26,13 @@ from telegram.error import Forbidden
 
 import datetime as _dt
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 
 from core import access, config
 from core.db import db, run_db
 from core.fm import formatters
 from core.models import BotMember, BotNotificationLog, Defect, MaintenanceJob
+from core.services import maintenance_service
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ BATCH = 20
 DUE_GRACE_HOURS = 6      # an assignment alert this recent already told them; hold the reminder back
 
 
-def _pending_assignments(model, kind, done_status, render):
+def _pending_assignments(model, kind, is_open, render):
     """Assignment alerts due for `model` rows that have no delivered/abandoned log row yet."""
     rows = (
         db.session.query(model, BotMember)
@@ -49,7 +50,7 @@ def _pending_assignments(model, kind, done_status, render):
         .outerjoin(BotNotificationLog, (BotNotificationLog.kind == kind)
                    & (BotNotificationLog.ref_id == model.id)
                    & (BotNotificationLog.member_id == model.assigned_member_id))
-        .filter(BotMember.status == 'approved', model.status != done_status,
+        .filter(BotMember.status == 'approved', is_open,
                 (BotNotificationLog.id.is_(None))
                 | ((BotNotificationLog.delivered_at.is_(None))
                    & (BotNotificationLog.attempts < MAX_ATTEMPTS)))
@@ -65,14 +66,15 @@ def due_date(job):
     """The date a scheduled item is due for reminding: its start, else its due date, else its next job date."""
     if job.starts_at:
         return job.starts_at.date()
-    return job.estimated_completion or job.next_job_date
+    return job.due_date
 
 
 def _pending_due(today, now):
     out = []
     jobs = (MaintenanceJob.query
             .join(BotMember, BotMember.id == MaintenanceJob.assigned_member_id)
-            .filter(BotMember.status == 'approved', MaintenanceJob.status != 'Completed').all())
+            .filter(BotMember.status == 'approved', MaintenanceJob.done.is_(False), maintenance_service.visible())
+            .all())
     for job in jobs:
         day = due_date(job)
         if day is None or day - _dt.timedelta(days=1) > today:
@@ -100,8 +102,12 @@ def collect_pending(today=None, now=None):
     """Render the alerts that are due. Plain dicts out: the session closes after."""
     today = today or config.today()
     now = now or _dt.datetime.utcnow()
-    return (_pending_assignments(Defect, 'defect', 'Completed', formatters.defect_assigned_message)
-            + _pending_assignments(MaintenanceJob, 'job', 'Completed', formatters.job_assigned_message)
+    # Defects are open until Completed; scheduled items until ticked done. An item of a trade that is
+    # switched off is hidden from Telegram, so it is not announced there either.
+    return (_pending_assignments(Defect, 'defect', Defect.status != 'Completed', formatters.defect_assigned_message)
+            + _pending_assignments(MaintenanceJob, 'job',
+                                   and_(MaintenanceJob.done.is_(False), maintenance_service.visible()),
+                                   formatters.job_assigned_message)
             + _pending_due(today, now))
 
 

@@ -58,20 +58,18 @@ def test_list_cap_is_25(session, world):
 def test_maintenance_reads_and_unknown_category(session, world):
     eve = _member(session, 7103)
     session.add(MaintenanceJob(job_ref='ACMV-T1', category='ACMV', description='Filter', location='L3',
-                               maintenance_type='Preventive', status='In Progress',
                                assigned_member_id=eve.id))
     session.flush()
     assert any(j.job_ref == 'ACMV-T1' for j in ms.list_jobs(outstanding=True))
     assert [j.job_ref for j in ms.list_jobs(member_id=eve.id)] == ['ACMV-T1']
-    assert ms.summary_counts()['acmv']['In Progress'] >= 1
+    assert ms.summary_counts()['acmv']['open'] >= 1
     with pytest.raises(ms.MaintenanceError):
         ms.jobs_for_category('nonsense')
 
 
 def test_myjobs_with_no_member_is_empty_not_everything(session, world):
     from botapp.handlers import browse
-    session.add(MaintenanceJob(job_ref='LIFT-T1', category='Lift', description='Cable', location='B1',
-                               maintenance_type='Preventive', status='Yet to Start'))
+    session.add(MaintenanceJob(job_ref='LIFT-T1', category='Lift & Escalator', description='Cable', location='B1'))
     session.flush()
     assert 'LIFT-T1' not in browse._render_my_jobs(None)
 
@@ -82,10 +80,9 @@ import datetime
 TODAY = datetime.date(2026, 10, 28)
 
 
-def _job(ref, status='Yet to Start', due=None, nxt=None, **kw):
+def _job(ref, due=None, **kw):
     j = MaintenanceJob(job_ref=ref, category='ACMV', description=f'Job {ref}', location='L1',
-                       maintenance_type='Preventive', status=status,
-                       estimated_completion=due, next_job_date=nxt, **kw)
+                       estimated_completion=due, **kw)
     Defect.query.session.add(j)
     Defect.query.session.flush()
     return j
@@ -101,16 +98,16 @@ def test_calendar_window_is_inclusive_and_excludes_outside(session, world):
     assert not refs & {'CAL-OUT-LATE', 'CAL-OUT-EARLY'}
 
 
-def test_completed_job_shows_next_service_but_not_due(session, world):
-    _job('CAL-DONE', status='Completed', due=TODAY, nxt=TODAY + datetime.timedelta(days=3))
-    kinds = [(k, j.job_ref) for _, k, j in
-             ms.calendar_entries(TODAY, TODAY + datetime.timedelta(days=6)) if j.job_ref == 'CAL-DONE']
-    assert kinds == [('next', 'CAL-DONE')]
+def test_a_done_item_is_not_in_the_calendar_or_overdue(session, world):
+    _job('CAL-DONE', done=True, due=TODAY)
+    _job('CAL-OPEN', due=TODAY)
+    refs = [j.job_ref for _, _, j in ms.calendar_entries(TODAY, TODAY + datetime.timedelta(days=6))]
+    assert 'CAL-OPEN' in refs and 'CAL-DONE' not in refs
 
 
 def test_overdue_excludes_completed_and_undated(session, world):
     _job('OD-LATE', due=TODAY - datetime.timedelta(days=3))
-    _job('OD-DONE', status='Completed', due=TODAY - datetime.timedelta(days=3))
+    _job('OD-DONE', done=True, due=TODAY - datetime.timedelta(days=3))
     _job('OD-NODATE')
     refs = [j.job_ref for _, _, j in ms.overdue_entries(TODAY)]
     assert 'OD-LATE' in refs and 'OD-DONE' not in refs and 'OD-NODATE' not in refs
@@ -163,13 +160,13 @@ def test_events_between_uses_the_timeline_and_falls_back_to_dates(session, world
     D = datetime.datetime
     def mk(ref, **kw):
         j = MaintenanceJob(job_ref=ref, category='ACMV', equipment_type_id=t.id, description=ref,
-                           location='L', maintenance_type='Preventive', status='Yet to Start', **kw)
+                           location='L', **kw)
         session.add(j); session.flush(); return j
     mk('EV-INSIDE', starts_at=D(2026, 12, 2, 9), ends_at=D(2026, 12, 2, 17))
     mk('EV-SPANS', starts_at=D(2026, 12, 1), ends_at=D(2026, 12, 5))
     mk('EV-BEFORE', starts_at=D(2026, 11, 20), ends_at=D(2026, 11, 21))
     mk('EV-AFTER', starts_at=D(2026, 12, 20), ends_at=D(2026, 12, 21))
-    mk('EV-DATEONLY', next_job_date=datetime.date(2026, 12, 3))
+    mk('EV-DATEONLY', estimated_completion=datetime.date(2026, 12, 3))
     mk('EV-NODATE')
     refs = [j.job_ref for j in ms.events_between(D(2026, 12, 2), D(2026, 12, 3, 23, 59, 59))]
     assert set(refs) >= {'EV-INSIDE', 'EV-SPANS', 'EV-DATEONLY'}
