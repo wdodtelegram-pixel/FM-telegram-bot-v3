@@ -65,6 +65,7 @@ def home_screen(user):
 def maintenance_screen(user):
     return (formatters.menu_message("🔧 <b>Maintenance</b>"),
             _with_nav([[_btn("⚙️ Service", "m:maint:service")],
+                       [_btn("🏗 Major maintenance", "m:maint:major")],
                        [_btn("⏳ Outstanding", "m:maint:pending"), _btn("👤 My jobs", "m:maint:mine")]],
                       back="m:home", home=False))
 
@@ -126,6 +127,10 @@ async def menu_callback(update, context, user):
         await browse.pending_command(update, context)
     elif path == 'maint:mine':
         await browse.my_jobs_command(update, context)
+    elif path == 'maint:major':
+        await browse.major_command(update, context)
+    elif path == 'maint:majorfin':
+        await browse.major_command(update, context, finished=True)
     elif path == 'def:list':
         await defects.defects_command(update, context)
     elif path == 'def:mine':

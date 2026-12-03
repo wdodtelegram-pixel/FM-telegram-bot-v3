@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { CalendarClock, Gauge, LogOut, ShieldCheck, TriangleAlert, Wrench } from "lucide-react";
+import { CalendarClock, Gauge, HardHat, LogOut, ShieldCheck, TriangleAlert, Wrench } from "lucide-react";
 import { Button } from "./ui";
 import { useApi } from "../hooks";
 
 const items = [
   { to: "/dashboard", label: "Dashboard", icon: Gauge },
   { to: "/scheduled", label: "Scheduled & events", icon: CalendarClock },
+  { to: "/major", label: "Major maintenance", icon: HardHat },
   { to: "/defects", label: "Defect reports", icon: TriangleAlert },
   { to: "/access", label: "Access", icon: ShieldCheck, badge: true },
   { to: "/equipment", label: "Equipment types", icon: Wrench },

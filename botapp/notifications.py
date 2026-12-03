@@ -31,8 +31,8 @@ from sqlalchemy import and_, or_
 from core import access, config
 from core.db import db, run_db
 from core.fm import formatters
-from core.models import BotMember, BotNotificationLog, Defect, MaintenanceJob
-from core.services import maintenance_service
+from core.models import BotMember, BotNotificationLog, Defect, MaintenanceJob, MajorMaintenance
+from core.services import maintenance_service, major_service
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +98,34 @@ def _pending_due(today, now):
     return out
 
 
+def _pending_major_start(today, now):
+    """The day-before reminder for an assigned project that has not started yet (sent once)."""
+    out = []
+    projects = (MajorMaintenance.query
+                .join(BotMember, BotMember.id == MajorMaintenance.assigned_member_id)
+                .filter(BotMember.status == 'approved', major_service.phase_filter('upcoming', today)).all())
+    for project in projects:
+        if project.starts_at.date() - _dt.timedelta(days=1) > today:
+            continue
+        assigned = BotNotificationLog.query.filter_by(
+            kind='major', ref_id=project.id, member_id=project.assigned_member_id).first()
+        if assigned is None or assigned.delivered_at is None:
+            continue                                   # tell them about the assignment first
+        if (assigned.last_error != 'baseline'
+                and now - assigned.delivered_at < _dt.timedelta(hours=DUE_GRACE_HOURS)):
+            continue
+        log = BotNotificationLog.query.filter_by(
+            kind='major_start', ref_id=project.id, member_id=project.assigned_member_id).first()
+        if log is not None and (log.delivered_at is not None or log.attempts >= MAX_ATTEMPTS):
+            continue
+        out.append({'kind': 'major_start', 'ref_id': project.id, 'member_id': project.assigned_member_id,
+                    'chat_id': project.assignee.telegram_chat_id,
+                    'text': formatters.major_start_message(project)})
+        if len(out) >= BATCH:
+            break
+    return out
+
+
 def collect_pending(today=None, now=None):
     """Render the alerts that are due. Plain dicts out: the session closes after."""
     today = today or config.today()
@@ -108,7 +136,11 @@ def collect_pending(today=None, now=None):
             + _pending_assignments(MaintenanceJob, 'job',
                                    and_(MaintenanceJob.done.is_(False), maintenance_service.visible()),
                                    formatters.job_assigned_message)
-            + _pending_due(today, now))
+            + _pending_assignments(MajorMaintenance, 'major',
+                                   or_(major_service.phase_filter('ongoing', today),
+                                       major_service.phase_filter('upcoming', today)),
+                                   formatters.major_assigned_message)
+            + _pending_due(today, now) + _pending_major_start(today, now))
 
 
 def record_result(kind, ref_id, member_id, ok, error=None, permanent=False):
@@ -148,7 +180,7 @@ def baseline():
 
 
 def _keyboard(kind):
-    label, data = ('📂 My defects', 'm:def:mine') if kind == 'defect' else ('👤 My jobs', 'm:maint:mine')
+    label, data = ('📂 My defects', 'm:def:mine') if kind == 'defect' else ('👤 My jobs', 'm:maint:mine')   # job, major, due
     return InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=data),
                                   InlineKeyboardButton('🏠 Home', callback_data='m:home')]])
 

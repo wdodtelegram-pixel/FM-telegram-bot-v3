@@ -86,6 +86,7 @@ Contents: [First sign-in](#first-sign-in-creating-the-admin-account) · [Capabil
 | 7 | **A layered, uncluttered menu**: `/start` greets you by name and offers Maintenance, Defects, Schedule, Others; each opens its sub-menu in place (Maintenance > Service > dashboard or a trade). Typed shortcuts still work | buttons; `/menu` `/service` `/acmv` `/defects` `/calendar` | members |
 | 8 | **Assign any item to a person** (scheduled item, event or defect), including a Telegram-only end user. They get a Telegram message when it is assigned, and a reminder the day before a scheduled item is due. The assignee shows in Telegram and on the website | website → Telegram | master control assigns; the assignee is any member |
 | 8b | **Edit, add and delete from the website**: every field of a scheduled item or event, and of a defect report (status, priority, type, location, equipment, time), plus *New item* | website | master control |
+| 8c | **Major maintenance**: a separate tab and table for overhauls, replacements and refurbishments (project name, scope, contractor, building, start and end, assigned person). **No budget, no status**: the dates decide the phase (upcoming, ongoing, finished). Add, edit, delete, assign and **import from CSV** on the website; members see a read-only list in Telegram (`/major`). Kept out of the routine dashboard, overdue list and calendar | website; Telegram `/major` | master control edits; members view |
 | 9 | Guided flows with Back / Cancel on every step, a 30-minute timeout, typed dates ("25 Nov 14:30") | Telegram | members |
 
 **Two tiers.** *End user*: Telegram only. *Master control*: Telegram **and** the website, and the people who approve requests.
@@ -148,11 +149,12 @@ tools/       render_demos.py  (regenerates the demos below from the real bot)
 
 ---
 
-## Data: three stores
+## Data: the stores
 
 | Store | Table | What it holds |
 |---|---|---|
 | **Scheduled items & events** (merged) | `maintenance_jobs` | a start-to-end timeline, an equipment type, location, building, **frequency** (Weekly, Fortnightly, Monthly, Quarterly, Half-yearly, Yearly), **zone** (1-4, Landscaping), a **Done** tick. There is no Type or Status. **Event is just another equipment type.** Loaded from a CSV. |
+| **Major maintenance** | `major_maintenance` | a project name, scope, contractor, building, a start and an optional end, notes, who it is assigned to. No status, no budget: `phase` is computed from the dates (upcoming / ongoing / finished). |
 | **Defect reports** | `defects` (+ `defect_comments`) | `kind` = *scheduled* (matched a scheduled item) or *unscheduled*; **one** occurrence time (no end); location; specific equipment; the scheduled item it matched; the report it was added to. Starts empty. |
 | **Access** | `bot_members` | one row per person who ever asked: tier, status, who decided and when, optional link to a web account. Also who items are **assigned to** (`assigned_member_id` on `maintenance_jobs` and `defects`). |
 
@@ -227,8 +229,9 @@ Master control only (Vite · React · Tailwind, the BMS design tokens and conven
 
 | Page | Does |
 |---|---|
-| Dashboard | counts across the three stores; per-equipment-type table |
+| Dashboard | counts across the stores; per-equipment-type table |
 | Scheduled & events | filter by type (incl. Event and switched-off trades), Done/overdue, zone, dates, search; a **Done checkbox** on every row; paging; **Edit** any field, **assign** to a person, **delete**; **New item**; **CSV import** with a *check first* dry run and per-line skip reasons. An item with defect reports linked to it cannot be deleted (tick it Done, or deal with the reports first) |
+| Major maintenance | list with phase badges (ongoing / upcoming / finished); filter by phase, building, search; **New project**, **Edit** (all fields, assignee), **delete**, **CSV import** with *check first*. The dashboard has a Major maintenance card |
 | Defect reports | filter by kind/type/status; detail with matched scheduled item, reports added to it, history; **Edit** (title, description, status, priority, type, location, equipment, time), **assign**, **delete** (soft: the row stays in the database). Status changes are added to the history |
 | Access | pending requests (Approve / Approve as master / Deny), tier, link a web account, revoke, reconsider |
 | Equipment types | add, rename, change emoji/description, enable/disable |
@@ -386,6 +389,7 @@ you ▸ (taps Maintenance)
   │ What would you like to see?
   └────────────────────────────────────────────────────
   [ ⚙️ Service ]
+  [ 🏗 Major maintenance ]
   [ ⏳ Outstanding ]  [ 👤 My jobs ]
   [ ⬅️ Back ]
 you ▸ (taps Service)
@@ -555,7 +559,7 @@ you ▸ /whoami
   │ 
   │    Name: Priya Nair
   │    Access: end user (Telegram)
-  │    Web account: linked (#1823) — /myjobs, /mydefects and
+  │    Web account: linked (#2479) — /myjobs, /mydefects and
   │    assignment alerts work
   │ 
   │ Access is managed by master control.
@@ -702,7 +706,7 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Thu 03 Dec 2026 14:29
+  │    🕒 When: Thu 03 Dec 2026 14:54
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: Level 3 plant room
   │ 
@@ -717,7 +721,7 @@ you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ✅ Recorded against scheduled item ACMV-001.
   │ 
-  │ 🛠 Chiller filters look blocked  #622
+  │ 🛠 Chiller filters look blocked  #822
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -839,7 +843,7 @@ you ▸ Cooling tower fan grinding again
   │ 🔎 Possible match 1 of 2  (92% similar)
   │ 
   │ 🛠 Earlier unscheduled report
-  │ #621: Cooling tower fan is grinding loudly (Roof cooling tower
+  │ #821: Cooling tower fan is grinding loudly (Roof cooling tower
   │    2)
   │ 
   │ Why: same equipment type · reported around the same time ·
@@ -855,22 +859,22 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Thu 03 Dec 2026 14:29
+  │    🕒 When: Thu 03 Dec 2026 14:54
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: cooling tower 2 on the roof
   │ 
   │ Cooling tower fan grinding again
   │ 
-  │ Added to the earlier report #621: Cooling tower fan is grinding
+  │ Added to the earlier report #821: Cooling tower fan is grinding
   │    loudly (Roof cooling tower 2).
   └────────────────────────────────────────────────────
   [ ✅ Submit ]
   [ ⬅️ Back ]  [ ✖️ Cancel ]
 you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ ✅ Added to the earlier report #621.
+  │ ✅ Added to the earlier report #821.
   │ 
-  │ 🛠 Cooling tower fan grinding again  #623
+  │ 🛠 Cooling tower fan grinding again  #823
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -1056,7 +1060,7 @@ you ▸ /myjobs
   │    🔁 Frequency: Quarterly
   │    👤 Assigned to: Tess Tan
   │ 
-  │ 2 job(s) assigned to you.
+  │ 2 item(s) assigned to you.
   └────────────────────────────────────────────────────
   [ ⬅️ Back ]  [ 🏠 Home ]
 you ▸ /myjobs
@@ -1075,12 +1079,12 @@ you ▸ /defects
   ┌─ bot ───────────────────────────────────────────────
   │ 🛠 Open Defects
   │ 
-  │ 🔴 Cooling tower fan is grinding loudly  #621
+  │ 🔴 Cooling tower fan is grinding loudly  #821
   │    📊 Status: Open
   │    🔸 Priority: medium
   │    🗓 Reported: 03 Dec 2026
   │ 
-  │ 🔴 Chiller filters look blocked  #622
+  │ 🔴 Chiller filters look blocked  #822
   │    📊 Status: Open
   │    🔸 Priority: medium
   │    🗓 Reported: 03 Dec 2026
@@ -1146,11 +1150,11 @@ you ▸ /access
 Anyone with access can be assigned, including a Telegram-only end user. They are messaged once per assignment (and again if it is reassigned to them), with a button to open their list. Checked every 30 s, retried on failure.
 
 ```text
-· Master control assigned two scheduled items and a defect to Tess on the website. Within about 30 seconds:
+· Master control assigned two scheduled items, a major maintenance project and a defect to Tess on the website. Within about 30 seconds:
   ┌─ bot → Tess ────────────────────────────────────────
   │ 🔔 A defect has been assigned to you.
   │ 
-  │ 🔴 Water leak at B2 pump room  #624
+  │ 🔴 Water leak at B2 pump room  #824
   │    📊 Status: Open
   │    🔺 Priority: high
   │    👤 Assigned to: Tess Tan
@@ -1182,6 +1186,19 @@ Anyone with access can be assigned, including a Telegram-only end user. They are
   │    🗺 Zone: 2
   │    🗓 Due: Week 5 November 2026
   │    🔁 Frequency: Monthly
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ Tap My jobs below, or send /myjobs, to see everything assigned
+  │    to you.
+  └────────────────────────────────────────────────────
+  [ 👤 My jobs ]  [ 🏠 Home ]
+  ┌─ bot → Tess ────────────────────────────────────────
+  │ 🔔 A major maintenance project has been assigned to you.
+  │ 
+  │ 🟡 Chiller plant replacement  MAJ-001
+  │    📝 Replace two water-cooled chillers and pipework
+  │    🏢 Contractor: Carrier Pte Ltd
+  │    🗓 23 Nov 09:00 → 23 Dec 09:00  ·  ongoing
   │    👤 Assigned to: Tess Tan
   │ 
   │ Tap My jobs below, or send /myjobs, to see everything assigned
@@ -1221,6 +1238,99 @@ A scheduled item assigned to someone is reminded the day before it starts (or is
   │ Send /myjobs to see everything assigned to you.
   └────────────────────────────────────────────────────
   [ 👤 My jobs ]  [ 🏠 Home ]
+```
+
+#### /major  (Maintenance > Major maintenance)
+
+Major maintenance is kept apart from routine items: separate projects with a scope, a contractor and dates, and no status. The dates decide the phase: ongoing, upcoming, finished (hidden until asked). Read-only in Telegram; master control edits them on the website.
+
+```text
+you ▸ /major
+  ┌─ bot ───────────────────────────────────────────────
+  │ 🏗 Major Maintenance
+  │ 
+  │ Ongoing (1)
+  │ 
+  │ 🟡 Chiller plant replacement  MAJ-001
+  │    📝 Replace two water-cooled chillers and pipework
+  │    🏢 Contractor: Carrier Pte Ltd
+  │    🗓 23 Nov 09:00 → 23 Dec 09:00  ·  ongoing
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ Upcoming (1)
+  │ 
+  │ ⚪ Lift 3 modernisation  MAJ-002
+  │    📝 New controller and drive
+  │    🏢 Contractor: Otis Engineering
+  │    🗓 17 Dec 09:00 → 03 Mar 09:00  ·  upcoming
+  │ 
+  │ 1 finished project(s) hidden.
+  └────────────────────────────────────────────────────
+  [ 🏁 Show finished ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
+you ▸ (taps Show finished)
+  ┌─ bot (edited in place) ─────────────────────────────
+  │ 🏗 Major Maintenance
+  │ 
+  │ Ongoing (1)
+  │ 
+  │ 🟡 Chiller plant replacement  MAJ-001
+  │    📝 Replace two water-cooled chillers and pipework
+  │    🏢 Contractor: Carrier Pte Ltd
+  │    🗓 23 Nov 09:00 → 23 Dec 09:00  ·  ongoing
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ Upcoming (1)
+  │ 
+  │ ⚪ Lift 3 modernisation  MAJ-002
+  │    📝 New controller and drive
+  │    🏢 Contractor: Otis Engineering
+  │    🗓 17 Dec 09:00 → 03 Mar 09:00  ·  upcoming
+  │ 
+  │ Finished (1)
+  │ 
+  │ ✅ Irrigation upgrade  MAJ-000
+  │    📝 New controllers for Zones 1 to 4
+  │    🏢 Contractor: GreenScape
+  │    🗓 04 Oct 09:00 → 03 Nov 09:00  ·  finished
+  └────────────────────────────────────────────────────
+  [ ⬅️ Hide finished ]
+  [ ⬅️ Back ]  [ 🏠 Home ]
+```
+
+#### /myjobs  (with a project assigned)
+
+Projects assigned to you are listed under their own heading, next to routine jobs.
+
+```text
+you ▸ /myjobs
+  ┌─ bot ───────────────────────────────────────────────
+  │ 🔧 Your Maintenance Jobs
+  │ 
+  │ 🔴 Hedge trimming  LAND-001
+  │    📍 Location: Entrance drive
+  │    🗺 Zone: 2
+  │    🗓 Due: Week 5 November 2026
+  │    🔁 Frequency: Monthly
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ ⚪ Replace chiller filters  ACMV-001
+  │    📍 Location: Level 3 Plant Room
+  │    🗓 Due: Week 1 December 2026
+  │    🔁 Frequency: Quarterly
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ 🏗 Your Major Maintenance
+  │ 
+  │ 🟡 Chiller plant replacement  MAJ-001
+  │    📝 Replace two water-cooled chillers and pipework
+  │    🏢 Contractor: Carrier Pte Ltd
+  │    🗓 23 Nov 09:00 → 23 Dec 09:00  ·  ongoing
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ 3 item(s) assigned to you.
+  └────────────────────────────────────────────────────
+  [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
 <!-- demos:end -->
@@ -1269,6 +1379,11 @@ only hashes are stored, and it stops working the moment any master control exist
 With Docker, prefix commands: `docker compose run --rm migrate python -m botapp.admin …`.
 
 ### Load your data
+Major maintenance projects load the same way on the **Major maintenance** page (*Import CSV*, *Check first*) or with
+`samples/sample_major_maintenance.csv` as a model. Columns: `ref, title, scope, contractor, building, starts_at, ends_at, notes`;
+`title` and `starts_at` are required; rows with an existing `ref` are updated; a blank `ref` gets the next `MAJ-` number.
+
+Scheduled items:
 Website → *Scheduled & events* → *Import CSV* (use *Check first*), or `python -m botapp.admin import-csv file.csv [--dry-run]`.
 Columns (case-insensitive, common aliases accepted): `job_ref, category, description, location, building, frequency, zone,
 starts_at, ends_at, estimated_completion (the due date), schedule_note, done`. `category` (an equipment type name or key),

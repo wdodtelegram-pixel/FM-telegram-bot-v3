@@ -14,12 +14,14 @@ import logging
 
 import datetime
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
 from core import config
 from botapp.auth import require_member
 from core.db import run_db
 from botapp.ui import nav_keyboard, reply
 from core.fm import formatters
-from core.services import maintenance_service
+from core.services import maintenance_service, major_service
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +45,13 @@ def _render_my_jobs(member_id):
     if not member_id:
         return formatters.my_jobs_message([])
     jobs = maintenance_service.list_jobs(member_id=member_id, outstanding=True)
-    return formatters.my_jobs_message(jobs)
+    projects = [p for p in major_service.list_projects(member_id=member_id)
+                if p.phase(config.today()) != 'finished']
+    return formatters.my_jobs_message(jobs, projects)
+
+
+def _render_major(show_finished):
+    return formatters.major_message(major_service.list_projects(), show_finished=show_finished)
 
 
 def _count_jobs():
@@ -105,6 +113,20 @@ async def my_jobs_command(update, context, user):
         await reply(update, text, nav_keyboard(back="m:maint"))
     except Exception as exc:
         logger.exception('/myjobs failed')
+        await reply(update, formatters.error_message(exc))
+
+
+@require_member
+async def major_command(update, context, user, finished=False):
+    """/major -- major maintenance projects: ongoing, then upcoming (finished on request). Read-only."""
+    try:
+        text = await run_db(_render_major, finished)
+        toggle = (InlineKeyboardButton("⬅️ Hide finished", callback_data="m:maint:major") if finished
+                  else InlineKeyboardButton("🏁 Show finished", callback_data="m:maint:majorfin"))
+        nav = nav_keyboard(back="m:maint").inline_keyboard
+        await reply(update, text, InlineKeyboardMarkup([[toggle], *nav]))
+    except Exception as exc:
+        logger.exception('/major failed')
         await reply(update, formatters.error_message(exc))
 
 
