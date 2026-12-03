@@ -7,7 +7,8 @@ from api import auth as authn
 from core import config
 from core.db import db
 from core.fm import catalog
-from core.models import BotMember, Defect, EquipmentType, MaintenanceJob
+from core.models import BotMember, Defect, EquipmentType, MaintenanceJob, MajorMaintenance
+from core.services import major_service
 
 bp = Blueprint('dashboard', __name__)
 
@@ -53,6 +54,11 @@ def dashboard():
             'next_7_days': overlapping(start, week_end),
             'overdue': MaintenanceJob.query.filter(open_jobs, MaintenanceJob.due_expr() < today).count(),
             'by_type': by_type,
+        },
+        'major': {
+            'ongoing': MajorMaintenance.query.filter(major_service.phase_filter('ongoing', today)).count(),
+            'upcoming': MajorMaintenance.query.filter(major_service.phase_filter('upcoming', today)).count(),
+            'finished': MajorMaintenance.query.filter(major_service.phase_filter('finished', today)).count(),
         },
         'reports': {
             'total': reports.count(),

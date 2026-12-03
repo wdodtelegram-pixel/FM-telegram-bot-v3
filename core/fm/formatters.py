@@ -78,6 +78,7 @@ def help_message(user=None) -> str:
         "",
         "<b>Maintenance</b>",
         "/service — routine maintenance dashboard",
+        "/major — major maintenance projects",
         "",
         "Drill into a trade, e.g. /acmv for ACMV jobs:",
     ]
@@ -249,17 +250,84 @@ def pending_message(jobs) -> str:
     return "\n".join(lines)
 
 
-def my_jobs_message(jobs) -> str:
-    """The reply to /myjobs -- maintenance assigned to this member."""
-    if not jobs:
+def my_jobs_message(jobs, projects=()) -> str:
+    """The reply to /myjobs -- maintenance and major projects assigned to this member."""
+    if not jobs and not projects:
         return "✅ <b>No maintenance jobs are assigned to you.</b>"
 
-    blocks = [_job_block(job) for job in jobs]
-    return (
-        "🔧 <b>Your Maintenance Jobs</b>\n\n"
-        + "\n\n".join(blocks)
-        + f"\n\n<i>{len(jobs)} job(s) assigned to you.</i>"
-    )
+    parts = []
+    if jobs:
+        parts.append("🔧 <b>Your Maintenance Jobs</b>\n\n" + "\n\n".join(_job_block(job) for job in jobs))
+    if projects:
+        parts.append("🏗 <b>Your Major Maintenance</b>\n\n" + "\n\n".join(_major_block(p) for p in projects))
+    total = len(jobs) + len(projects)
+    return "\n\n".join(parts) + f"\n\n<i>{total} item(s) assigned to you.</i>"
+
+
+# ---------------------------------------------------------------------------
+# Major maintenance
+# ---------------------------------------------------------------------------
+_PHASE_ICON = {"ongoing": "🟡", "upcoming": "⚪", "finished": "✅"}
+_PHASE_TITLE = {"ongoing": "Ongoing", "upcoming": "Upcoming", "finished": "Finished"}
+
+
+def _major_block(project, today=None) -> str:
+    """One major maintenance project as a compact block (the dates decide its phase)."""
+    phase = project.phase(today or config.today())
+    lines = [f"{_PHASE_ICON[phase]} <b>{_esc(project.title)}</b>  <code>{_esc(project.ref)}</code>"]
+    if project.scope:
+        scope = project.scope.strip()
+        lines.append(f"   📝 {_esc(scope[:200] + ('…' if len(scope) > 200 else ''))}")
+    if project.contractor:
+        lines.append(f"   🏢 Contractor: {_esc(project.contractor)}")
+    if project.building is not None:
+        lines.append(f"   📍 Building: {_esc(project.building.name)}")
+    lines.append(f"   🗓 {_span(project)}  ·  <i>{_PHASE_TITLE[phase].lower()}</i>")
+    if project.assignee is not None:
+        lines.append(f"   👤 Assigned to: {_esc(project.assignee.display_name)}")
+    return "\n".join(lines)
+
+
+def major_message(projects, show_finished=False, today=None) -> str:
+    """The Major maintenance view: ongoing first, then upcoming by start date; finished only on request."""
+    today = today or config.today()
+    by_phase = {"ongoing": [], "upcoming": [], "finished": []}
+    for project in projects:
+        by_phase[project.phase(today)].append(project)
+    by_phase["finished"].sort(key=lambda p: p.ends_at or p.starts_at, reverse=True)
+
+    lines = ["🏗 <b>Major Maintenance</b>", ""]
+    phases = ("ongoing", "upcoming") + (("finished",) if show_finished else ())
+    shown = 0
+    for phase in phases:
+        rows = by_phase[phase]
+        if not rows:
+            continue
+        lines.append(f"<b>{_PHASE_TITLE[phase]}</b> ({len(rows)})")
+        lines.append("")
+        for project in rows[:CALENDAR_MAX_ENTRIES]:
+            lines += [_major_block(project, today), ""]
+            shown += 1
+    if not shown:
+        lines.append("Nothing ongoing or upcoming." if not show_finished else "No major maintenance projects.")
+    hidden_finished = 0 if show_finished else len(by_phase["finished"])
+    if hidden_finished:
+        lines.append(f"<i>{hidden_finished} finished project(s) hidden.</i>")
+    return "\n".join(lines).rstrip()
+
+
+def major_assigned_message(project) -> str:
+    """Pushed to the assigned person when a major maintenance project is assigned to them."""
+    return "\n".join([
+        "🔔 <b>A major maintenance project has been assigned to you.</b>", "",
+        _major_block(project), "",
+        "Tap <b>My jobs</b> below, or send /myjobs, to see everything assigned to you."])
+
+
+def major_start_message(project) -> str:
+    """The reminder sent the day before an assigned project starts."""
+    return "\n".join(["⏰ <b>Reminder: a major maintenance project assigned to you starts soon.</b>", "",
+                       _major_block(project), "", "Send /myjobs to see everything assigned to you."])
 
 
 # ---------------------------------------------------------------------------

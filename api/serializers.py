@@ -32,6 +32,15 @@ def scheduled(job):
     }
 
 
+def major(project):
+    return {
+        'id': project.id, 'ref': project.ref, 'title': project.title, 'scope': project.scope,
+        'contractor': project.contractor, 'building': project.building.name if project.building else None,
+        'starts_at': iso(project.starts_at), 'ends_at': iso(project.ends_at), 'notes': project.notes,
+        'phase': project.phase(config.today()), 'assignee': assignee(project.assignee),
+    }
+
+
 def defect(d, with_detail=False):
     from core.models import EquipmentType, MaintenanceJob, Defect, DefectComment
     t = EquipmentType.query.get(d.equipment_type_id) if d.equipment_type_id else None

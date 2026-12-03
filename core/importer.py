@@ -86,9 +86,9 @@ def parse_datetime(text):
     return datetime.datetime.combine(day, datetime.time()) if day else None
 
 
-def _map_headers(fieldnames):
+def _map_headers(fieldnames, column_aliases=None):
     lookup = {}
-    for canonical, aliases in COLUMN_ALIASES.items():
+    for canonical, aliases in (column_aliases or COLUMN_ALIASES).items():
         for alias in aliases:
             lookup.setdefault(alias.lower(), canonical)
     mapping = {}
@@ -113,19 +113,22 @@ def _next_ref(type_key):
     return f'{prefix}-{(max(nums) + 1 if nums else 1):03d}'
 
 
+def read_source(source):
+    """CSV text from a path, an open text file, or CSV text itself."""
+    if isinstance(source, str):
+        if os.path.exists(source):
+            with open(source, newline='', encoding='utf-8-sig') as fh:
+                return fh.read()
+        return source
+    return source.read()
+
+
 def import_csv(source, dry_run=False):
     """
     Import from a path, an open text file, or CSV text. Returns an ImportResult.
     Nothing is saved when dry_run is true.
     """
-    if isinstance(source, str):
-        if os.path.exists(source):
-            with open(source, newline='', encoding='utf-8-sig') as fh:
-                text = fh.read()
-        else:
-            text = source
-    else:
-        text = source.read()
+    text = read_source(source)
 
     result = ImportResult(dry_run=dry_run)
     reader = csv.DictReader(io.StringIO(text))

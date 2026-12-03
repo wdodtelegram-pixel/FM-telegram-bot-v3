@@ -10,10 +10,10 @@ person is told, and so is the same person if they are assigned again later.
 """
 
 from core.db import db
-from core.models import BotMember, BotNotificationLog, Defect, MaintenanceJob
+from core.models import BotMember, BotNotificationLog, Defect, MaintenanceJob, MajorMaintenance
 
-_LOG_KINDS = {'defect': ('defect',), 'job': ('job', 'job_due')}
-_MODELS = {'defect': Defect, 'job': MaintenanceJob}
+_LOG_KINDS = {'defect': ('defect',), 'job': ('job', 'job_due'), 'major': ('major', 'major_start')}
+_MODELS = {'defect': Defect, 'job': MaintenanceJob, 'major': MajorMaintenance}
 
 
 class AssignError(ValueError):
@@ -30,7 +30,7 @@ def assignable_members():
 
 def assign(kind, item, member_id):
     """
-    Assign `item` (a Defect or MaintenanceJob) to `member_id`, or unassign with None.
+    Assign `item` (a Defect, MaintenanceJob or MajorMaintenance) to `member_id`, or unassign with None.
     Returns True when the assignee changed. The caller commits.
     """
     if kind not in _MODELS or not isinstance(item, _MODELS[kind]):
@@ -46,7 +46,8 @@ def assign(kind, item, member_id):
     if item.assigned_member_id == new_id:
         return False
     item.assigned_member_id = new_id
-    item.assigned_technician_id = member.user_id if member else None
+    if hasattr(item, 'assigned_technician_id'):
+        item.assigned_technician_id = member.user_id if member else None
     BotNotificationLog.query.filter(
         BotNotificationLog.kind.in_(_LOG_KINDS[kind]), BotNotificationLog.ref_id == item.id
     ).delete(synchronize_session=False)

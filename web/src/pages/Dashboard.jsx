@@ -13,18 +13,25 @@ export default function Dashboard() {
   const { data, error, loading } = useApi("/dashboard");
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorBox>{error}</ErrorBox>;
-  const { scheduled: s, reports: r, access: a } = data;
+  const { scheduled: s, reports: r, access: a, major: m } = data;
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Dashboard</h1>
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <Card title="Scheduled items & events">
           <div className="grid grid-cols-2 gap-3">
             <Stat label="Total" value={s.total} to="/scheduled" />
             <Stat label="Today" value={s.today} to="/scheduled" />
             <Stat label="Next 7 days" value={s.next_7_days} to="/scheduled" />
             <Stat label="Overdue" value={s.overdue} to="/scheduled" tone={s.overdue ? "text-red-700" : ""} />
+          </div>
+        </Card>
+        <Card title="Major maintenance">
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Ongoing" value={m.ongoing} to="/major" />
+            <Stat label="Upcoming" value={m.upcoming} to="/major" />
+            <Stat label="Finished" value={m.finished} to="/major" />
           </div>
         </Card>
         <Card title="Defect reports">

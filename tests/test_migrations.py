@@ -156,3 +156,19 @@ def test_0011_switches_off_three_trades_keeps_their_data_and_turns_completed_int
     with eng.connect() as c:
         assert dict(c.execute(text("SELECT key, active FROM equipment_types")).all()).get('fire') is True
     assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
+
+
+def test_0012_adds_major_maintenance_with_no_budget_or_status_and_reverses(scratch_db):
+    assert alembic(scratch_db, 'upgrade', '0011').returncode == 0
+    eng = create_engine(scratch_db)
+    assert 'major_maintenance' not in inspect(eng).get_table_names()
+    r = alembic(scratch_db, 'upgrade', 'head')
+    assert r.returncode == 0, r.stderr
+    cols = {c['name']: c for c in inspect(create_engine(scratch_db)).get_columns('major_maintenance')}
+    assert {'ref', 'title', 'scope', 'contractor', 'building_id', 'starts_at', 'ends_at', 'notes',
+            'assigned_member_id'} <= set(cols)
+    assert not set(cols) & {'budget', 'status', 'done'}
+    assert cols['starts_at']['nullable'] is False and cols['ends_at']['nullable'] is True
+    assert alembic(scratch_db, 'downgrade', '0011').returncode == 0
+    assert 'major_maintenance' not in inspect(create_engine(scratch_db)).get_table_names()
+    assert alembic(scratch_db, 'upgrade', 'head').returncode == 0

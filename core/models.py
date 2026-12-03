@@ -170,6 +170,39 @@ class MaintenanceJob(Base):
         return func.coalesce(cls.estimated_completion, cast(cls.ends_at, Date), cast(cls.starts_at, Date))
 
 
+class MajorMaintenance(Base):
+    """
+    A major maintenance project (an overhaul, a replacement, a refurbishment): kept apart from routine
+    preventive maintenance. No status and no tick: the dates decide the phase.
+    """
+    __tablename__ = 'major_maintenance'
+    id = Column(Integer, primary_key=True)
+    ref = Column(String(32), unique=True, nullable=False)
+    title = Column(String, nullable=False)
+    scope = Column(Text, nullable=True)
+    contractor = Column(String, nullable=True)
+    building_id = Column(Integer, ForeignKey('buildings.id'), nullable=True)
+    starts_at = Column(DateTime, nullable=False)
+    ends_at = Column(DateTime, nullable=True)
+    notes = Column(Text, nullable=True)
+    assigned_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow,
+                        nullable=False)
+
+    building = relationship('Building')
+    assignee = relationship('BotMember', foreign_keys=[assigned_member_id])
+
+    def phase(self, today=None):
+        """'upcoming' before it starts, 'ongoing' while it runs, 'finished' once it has ended."""
+        today = today or datetime.date.today()
+        if self.starts_at.date() > today:
+            return 'upcoming'
+        if self.ends_at is not None and self.ends_at.date() < today:
+            return 'finished'
+        return 'ongoing'
+
+
 # ---------------------------------------------------------------------------
 # Bot-owned tables
 # ---------------------------------------------------------------------------

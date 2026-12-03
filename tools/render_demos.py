@@ -23,7 +23,7 @@ sys.path.insert(0, ROOT)
 
 from core import access, config, equipment, setup                                  # noqa: E402
 from core import db as dbmod                                                # noqa: E402
-from core.models import (BotMember, Defect, DefectComment, MaintenanceJob,  # noqa: E402
+from core.models import (BotMember, Defect, DefectComment, MaintenanceJob, MajorMaintenance,  # noqa: E402
                          User)
 from botapp import admin, notifications                                     # noqa: E402
 from tests.harness import Chat, make_app                                     # noqa: E402
@@ -135,6 +135,15 @@ def build():
     job('EVT-001', event, 'Annual fire drill', 'Main lobby', today9 + D(days=3, hours=1), today9 + D(days=3, hours=2))
     job('LAND-001', land, 'Hedge trimming', 'Entrance drive', today9 - D(days=3), today9 - D(days=3) + D(hours=4), 'Monthly', zone=2)
     job('LAND-002', land, 'Lawn mowing and edging', 'Podium garden', today9 + D(days=1), today9 + D(days=1, hours=4), 'Weekly', zone=1)
+
+    def project(ref, title, scope, contractor, start, end):
+        m = MajorMaintenance(ref=ref, title=title, scope=scope, contractor=contractor, starts_at=start, ends_at=end)
+        s.add(m); s.flush(); return m
+
+    project('MAJ-001', 'Chiller plant replacement', 'Replace two water-cooled chillers and pipework', 'Carrier Pte Ltd',
+            today9 - D(days=10), today9 + D(days=20))
+    project('MAJ-002', 'Lift 3 modernisation', 'New controller and drive', 'Otis Engineering', today9 + D(days=14), today9 + D(days=90))
+    project('MAJ-000', 'Irrigation upgrade', 'New controllers for Zones 1 to 4', 'GreenScape', today9 - D(days=60), today9 - D(days=30))
 
     # people: master control, an end user, a mapped end user with an assigned defect
     web_tech = s.execute(__import__('sqlalchemy').text(
@@ -312,6 +321,16 @@ def build():
     out['myjobs'] = demo('/myjobs', 'Master control assigns an item to Tess on the website; she is a Telegram-only end user, and it '
                                     'shows here (and with "Assigned to" on the website). Priya has nothing assigned, so she sees '
                                     'nothing, never "everything".', sc)
+    assignment_service.assign('major', MajorMaintenance.query.filter_by(ref='MAJ-001').one(), tess_id)
+    s.flush()
+    sc = fresh(app_bot); sc.say(5002, '/major'); sc.tap(5002, 'Show finished', 'm:maint:majorfin')
+    out['major'] = demo('/major  (Maintenance > Major maintenance)',
+                        'Major maintenance is kept apart from routine items: separate projects with a scope, a contractor and '
+                        'dates, and no status. The dates decide the phase: ongoing, upcoming, finished (hidden until asked). '
+                        'Read-only in Telegram; master control edits them on the website.', sc)
+    sc = fresh(app_bot); sc.say(5002, '/myjobs')
+    out['myjobs_major'] = demo('/myjobs  (with a project assigned)',
+                               'Projects assigned to you are listed under their own heading, next to routine jobs.', sc)
     sc = fresh(app_bot); sc.say(5002, '/defects')
     out['defects'] = demo('/defects', 'Open reports, newest first, up to 25. Reports added to an earlier one are not listed twice.', sc)
     sc = fresh(app_bot); sc.say(5002, '/calendar'); sc.say(5002, '/overdue')
@@ -329,7 +348,7 @@ def build():
     assignment_service.assign('defect', dd, tess_id)
     s.flush()
     sc = fresh(app_bot)
-    sc.note('Master control assigned two scheduled items and a defect to Tess on the website. Within about 30 seconds:')
+    sc.note('Master control assigned two scheduled items, a major maintenance project and a defect to Tess on the website. Within about 30 seconds:')
     for p in notifications.collect_pending():
         if p['chat_id'] == 5002:
             sc.lines.append(bubble(p['text'], notifications._keyboard('defect' if p['kind'] == 'defect' else 'job'),
@@ -358,7 +377,7 @@ def build():
 
 ORDER = ['first_run', 'request', 'approve', 'menu', 'menu_nav', 'menu_other', 'whoami', 'events_today', 'events_pick', 'report_scheduled', 'report_new',
          'report_merge', 'report_cancel', 'service', 'acmv', 'tap', 'pending', 'myjobs', 'defects', 'calendar',
-         'access_cmd', 'alert', 'reminder']
+         'access_cmd', 'alert', 'reminder', 'major', 'myjobs_major']
 
 
 def main():
