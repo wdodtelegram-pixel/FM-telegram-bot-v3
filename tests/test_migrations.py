@@ -94,3 +94,34 @@ def test_an_existing_web_app_database_is_upgraded_in_place_and_keeps_its_rows(sc
     assert tuple(d) == ('unscheduled', True)                        # old defects are backfilled
     assert j[0] and str(j[1]).startswith('2026-12-15') and str(j[2]).startswith('2026-12-01')
     assert tuple(m) == ('master_control', 'approved', 'approved')   # existing members stay approved, not re-announced
+
+
+def test_0010_moves_existing_assignments_to_members_without_re_announcing_them(scratch_db):
+    assert alembic(scratch_db, 'upgrade', '0009').returncode == 0
+    eng = create_engine(scratch_db)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO users (name, email, password_hash, role) VALUES ('Tech', 't@example.test', 'x', 'admin')"))
+        uid = c.execute(text("SELECT id FROM users")).scalar()
+        c.execute(text("INSERT INTO buildings (name, address) VALUES ('Tower A', '1 Rd')"))
+        bid = c.execute(text("SELECT id FROM buildings")).scalar()
+        c.execute(text("INSERT INTO bot_members (telegram_chat_id, display_name, user_id, tier, status, joined_at) "
+                       "VALUES (1, 'Tess', :u, 'end_user', 'approved', now())"), {'u': uid})
+        c.execute(text("INSERT INTO defects (title, description, priority, building_id, reporter_id, "
+                       "assigned_technician_id, created_at) VALUES ('Leak', 'x', 'low', :b, :u, :u, now())"),
+                  {'b': bid, 'u': uid})
+        c.execute(text("INSERT INTO maintenance_jobs (job_ref, category, description, location, assigned_technician_id) "
+                       "VALUES ('J-1', 'ACMV', 'Job', 'L1', :u)"), {'u': uid})
+        c.execute(text("INSERT INTO defects (title, description, priority, building_id, reporter_id, created_at) "
+                       "VALUES ('Unassigned', 'x', 'low', :b, :u, now())"), {'b': bid, 'u': uid})
+    r = alembic(scratch_db, 'upgrade', 'head')
+    assert r.returncode == 0, r.stderr
+    with eng.connect() as c:
+        mid = c.execute(text("SELECT id FROM bot_members")).scalar()
+        d = c.execute(text("SELECT title, assigned_member_id FROM defects ORDER BY id")).all()
+        j = c.execute(text("SELECT assigned_member_id FROM maintenance_jobs")).scalar()
+        logs = c.execute(text("SELECT kind, member_id, delivered_at IS NOT NULL FROM bot_notification_log ORDER BY kind")).all()
+    assert [tuple(x) for x in d] == [('Leak', mid), ('Unassigned', None)] and j == mid
+    assert [tuple(x) for x in logs] == [('defect', mid, True), ('job', mid, True)]   # already announced
+    # and the whole chain still goes down and up again
+    assert alembic(scratch_db, 'downgrade', '0009').returncode == 0
+    assert alembic(scratch_db, 'upgrade', 'head').returncode == 0

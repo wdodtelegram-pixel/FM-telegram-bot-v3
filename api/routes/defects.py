@@ -5,7 +5,9 @@ from api import auth as authn
 from api import serializers as ser
 from api.app import ApiError
 from api.paging import paginate
+from core.db import db
 from core.models import Defect, EquipmentType
+from core.services import assignment_service, edit_service
 
 bp = Blueprint('defects', __name__)
 
@@ -41,3 +43,38 @@ def get_defect(defect_id):
     if d is None or d.deleted_at is not None:
         raise ApiError('Not found', 404)
     return jsonify(ser.defect(d, with_detail=True))
+
+
+def _live(defect_id):
+    d = Defect.query.get(defect_id)
+    if d is None or d.deleted_at is not None:
+        raise ApiError('Not found', 404)
+    return d
+
+
+def _save(fn, *args):
+    try:
+        fn(*args)
+        db.session.commit()
+    except (edit_service.EditError, assignment_service.AssignError) as exc:
+        db.session.rollback()
+        raise ApiError(str(exc), 400)
+
+
+@bp.patch('/defects/<int:defect_id>')
+@authn.require_master
+def update_defect(defect_id):
+    d = _live(defect_id)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ApiError('Send the fields as JSON.', 400)
+    _save(edit_service.update_defect, d, data)
+    return jsonify(ser.defect(d, with_detail=True))
+
+
+@bp.delete('/defects/<int:defect_id>')
+@authn.require_master
+def delete_defect(defect_id):
+    d = _live(defect_id)
+    _save(edit_service.delete_defect, d)
+    return jsonify({'deleted': defect_id})

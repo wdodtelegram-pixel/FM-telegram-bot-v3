@@ -87,6 +87,15 @@ export function Select({ label, children, className = "", ...props }) {
   );
 }
 
+export function Textarea({ label, className = "", ...props }) {
+  return (
+    <label className="block text-sm text-gray-700">
+      {label && <span className="block mb-1 font-medium">{label}</span>}
+      <textarea rows={3} className={`${field} ${className}`} {...props} />
+    </label>
+  );
+}
+
 export function Modal({ title, onClose, children, wide = false }) {
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();

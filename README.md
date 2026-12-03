@@ -3,7 +3,7 @@
 A facilities-management system with **two front ends on one PostgreSQL database**:
 
 * a **guided Telegram bot** for everyone (query what is scheduled, report a defect), and
-* a **website for master control** to monitor the data, approve people, manage equipment types and import CSVs.
+* a **website for master control** to view and edit the data, assign items to people, approve people, manage equipment types and import CSVs.
 
 The bot never imports the web framework and the website never calls the bot; they share the database and the
 code in `core/`. Stop either and the other keeps working.
@@ -84,7 +84,8 @@ Contents: [First sign-in](#first-sign-in-creating-the-admin-account) · [Capabil
 | 5 | Scheduled items and events in **one store**, imported from a CSV | website, CLI | master control |
 | 6 | Dashboards and tables over scheduled items, defect reports and access | website | master control |
 | 7 | **A layered, uncluttered menu**: `/start` greets you by name and offers Maintenance, Defects, Schedule, Others; each opens its sub-menu in place (Maintenance > Service > dashboard or a trade). Typed shortcuts still work | buttons; `/menu` `/service` `/acmv` `/defects` `/calendar` | members |
-| 8 | Assignment alerts to people linked to a web account (retried on failure) | Telegram | linked members |
+| 8 | **Assign any item to a person** (scheduled item, event or defect), including a Telegram-only end user. They get a Telegram message when it is assigned, and a reminder the day before a scheduled item is due. The assignee shows in Telegram and on the website | website → Telegram | master control assigns; the assignee is any member |
+| 8b | **Edit, add and delete from the website**: every field of a scheduled item or event, and of a defect report (status, priority, type, location, equipment, time), plus *New item* | website | master control |
 | 9 | Guided flows with Back / Cancel on every step, a 30-minute timeout, typed dates ("25 Nov 14:30") | Telegram | members |
 
 **Two tiers.** *End user*: Telegram only. *Master control*: Telegram **and** the website, and the people who approve requests.
@@ -153,7 +154,7 @@ tools/       render_demos.py  (regenerates the demos below from the real bot)
 |---|---|---|
 | **Scheduled items & events** (merged) | `maintenance_jobs` | a start-to-end timeline, an equipment type, location, status. **Event is just another equipment type.** Loaded from a CSV. |
 | **Defect reports** | `defects` (+ `defect_comments`) | `kind` = *scheduled* (matched a scheduled item) or *unscheduled*; **one** occurrence time (no end); location; specific equipment; the scheduled item it matched; the report it was added to. Starts empty. |
-| **Access** | `bot_members` | one row per person who ever asked: tier, status, who decided and when, optional link to a web account. |
+| **Access** | `bot_members` | one row per person who ever asked: tier, status, who decided and when, optional link to a web account. Also who items are **assigned to** (`assigned_member_id` on `maintenance_jobs` and `defects`). |
 
 Supporting tables: `equipment_types` (editable list), `users` (website logins, bcrypt), `buildings`,
 `bot_notification_log` (alerts already sent). The shared web-app tables keep their original names, so an existing BMS
@@ -176,17 +177,22 @@ database upgrades in place; an empty database gets them from the baseline migrat
 * **Website login** is for master control only: an email + password in `users`, *and* an approved master control member
   linked to it. Every request re-checks the member, so revoking someone cuts them off on their next click.
 
-### What is a "linked" (mapped) member?
-A member whose `bot_members.user_id` points at a row in the web app's `users` table. It matters only because "assigned to me"
-means assigned to a **web account** (`defects.assigned_technician_id`, `maintenance_jobs.assigned_technician_id` are `users.id`):
+### Assignment, and what a "linked" web account is for
+An item (scheduled item, event or defect) is assigned to a **member**: `maintenance_jobs.assigned_member_id` and
+`defects.assigned_member_id` point at `bot_members`. So **any approved member can be assigned, including a Telegram-only end
+user**; they do not need a website account. Master control assigns on the website (Scheduled & events or Defect reports → *Edit* →
+*Assigned to*, or when adding an item). The bot picks it up within ~30 seconds and:
 
-| | Linked | Not linked |
-|---|---|---|
-| Everything else in the bot | yes | yes |
-| `/myjobs`, `/mydefects`, assignment alerts | their assignments | empty (never "everything") |
-| Website sign-in (master control) | required | not possible |
+* sends the assignee a **Telegram message** with the item and a *My jobs* / *My defects* button (once per assignment; again if it is
+  reassigned to them, or unassigned and assigned again);
+* for scheduled items and events, sends a **reminder the day before** the item starts (or is due), while it is not Completed. An
+  item already past its date gets one reminder that says *overdue*. Defects have one occurrence time and no due date, so they get
+  the assignment message only;
+* lists it under `/myjobs` or `/mydefects`, and shows *Assigned to* on the item.
 
-Link someone on the Access page, or `python -m botapp.admin link-user CHAT_ID USER_ID`.
+A **web account** (`bot_members.user_id`) is now only for **website sign-in** by master control. The older
+`assigned_technician_id` column is kept in step for the BMS web app that shares the database. Link someone on the Access page, or
+`python -m botapp.admin link-user CHAT_ID USER_ID`.
 
 ---
 
@@ -222,8 +228,8 @@ Master control only (Vite · React · Tailwind, the BMS design tokens and conven
 | Page | Does |
 |---|---|
 | Dashboard | counts across the three stores; per-equipment-type table |
-| Scheduled & events | filter by type (incl. Event), status, dates, search; paging; **CSV import** with a *check first* dry run and per-line skip reasons |
-| Defect reports | filter by kind/type/status; detail with matched scheduled item, reports added to it, history |
+| Scheduled & events | filter by type (incl. Event), status, dates, search; paging; **Edit** any field, **assign** to a person, **delete**; **New item**; **CSV import** with a *check first* dry run and per-line skip reasons. An item with defect reports linked to it cannot be deleted (mark it Completed, or deal with the reports first) |
+| Defect reports | filter by kind/type/status; detail with matched scheduled item, reports added to it, history; **Edit** (title, description, status, priority, type, location, equipment, time), **assign**, **delete** (soft: the row stays in the database). Status changes are added to the history |
 | Access | pending requests (Approve / Approve as master / Deny), tier, link a web account, revoke, reconsider |
 | Equipment types | add, rename, change emoji/description, enable/disable |
 
@@ -401,7 +407,7 @@ you ▸ (taps ACMV)
   │    📍 Location: Level 3 Plant Room
   │    🔧 Type: Preventive maintenance
   │    📊 Status: In Progress
-  │    🗓 Est. completion: Week 5 November 2026
+  │    🗓 Est. completion: Week 1 December 2026
   │    🔁 Next job: -
   │ 
   │ ⚪ Cooling tower belt check  ACMV-002
@@ -484,7 +490,7 @@ you ▸ (taps Today)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 📅 Today
   │ 
-  │ Mon 30 Nov 2026 (today)
+  │ Thu 03 Dec 2026 (today)
   │    🟡 Replace chiller filters — Level 3 Plant Room ACMV-001 · due
   │ 
   │ ⚠️ 1 overdue — see /overdue
@@ -534,7 +540,7 @@ you ▸ (taps Others)
 
 #### /whoami
 
-Tess has no web account; Priya is linked to one (so "assigned to me" works); Alex is master control.
+Tess is an end user (Telegram only); Priya also has a web account linked; Alex is master control.
 
 ```text
 you ▸ /whoami
@@ -555,7 +561,7 @@ you ▸ /whoami
   │ 
   │    Name: Priya Nair
   │    Access: end user (Telegram)
-  │    Web account: linked (#445) — /myjobs, /mydefects and
+  │    Web account: linked (#963) — /myjobs, /mydefects and
   │    assignment alerts work
   │ 
   │ Access is managed by master control.
@@ -592,11 +598,11 @@ you ▸ /events
   [ ✖️ Cancel ]
 you ▸ (taps Today)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ 📅 Today · Mon 30 Nov 2026
+  │ 📅 Today · Thu 03 Dec 2026
   │ 
   │ ❄️ ACMV
   │    🟡 Replace chiller filters — Level 3 Plant Room ACMV-001
-  │       🕒 Mon 30 Nov 09:00–17:00
+  │       🕒 Thu 03 Dec 09:00–17:00
   └────────────────────────────────────────────────────
   [ 📅 New query ]  [ 🏠 Home ]
 ```
@@ -631,13 +637,13 @@ you ▸ whenever
   │ Try 25 Nov, 25/11/2026 or 25 Nov - 30 Nov.
   └────────────────────────────────────────────────────
   [ ✖️ Cancel ]
-you ▸ 03 Dec
+you ▸ 06 Dec
   ┌─ bot ───────────────────────────────────────────────
-  │ 📅 Thu 03 Dec 2026
+  │ 📅 Sun 06 Dec 2026
   │ 
   │ ▫️ Event
   │    ⚪ Annual fire drill — Main lobby EVT-001
-  │       🕒 Thu 03 Dec 10:00–11:00
+  │       🕒 Sun 06 Dec 10:00–11:00
   └────────────────────────────────────────────────────
   [ 📅 New query ]  [ 🏠 Home ]
 ```
@@ -705,7 +711,7 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Mon 30 Nov 2026 02:00
+  │    🕒 When: Thu 03 Dec 2026 07:59
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: Level 3 plant room
   │ 
@@ -720,7 +726,7 @@ you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ✅ Recorded against scheduled item ACMV-001.
   │ 
-  │ 🛠 Chiller filters look blocked  #176
+  │ 🛠 Chiller filters look blocked  #346
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -804,7 +810,7 @@ you ▸ (taps Skip)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Sun 29 Nov 2026 23:00
+  │    🕒 When: Thu 03 Dec 2026 04:59
   │    🔧 Equipment type: 🚰 Plumbing & Sanitary
   │    📍 Location: Basement 2 pump room
   │    ⚙️ Equipment: Sump pump 3
@@ -821,7 +827,7 @@ you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ✅ New report created.
   │ 
-  │ 🛠 Water dripping from the main valve  #177
+  │ 🛠 Water dripping from the main valve  #347
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -877,7 +883,7 @@ you ▸ Cooling tower fan grinding again
   │ 🔎 Possible match 1 of 2  (92% similar)
   │ 
   │ 🛠 Earlier unscheduled report
-  │ #175: Cooling tower fan is grinding loudly (Roof cooling tower
+  │ #345: Cooling tower fan is grinding loudly (Roof cooling tower
   │    2)
   │ 
   │ Why: same equipment type · reported around the same time ·
@@ -893,22 +899,22 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Mon 30 Nov 2026 02:00
+  │    🕒 When: Thu 03 Dec 2026 07:59
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: cooling tower 2 on the roof
   │ 
   │ Cooling tower fan grinding again
   │ 
-  │ Added to the earlier report #175: Cooling tower fan is grinding
+  │ Added to the earlier report #345: Cooling tower fan is grinding
   │    loudly (Roof cooling tower 2).
   └────────────────────────────────────────────────────
   [ ✅ Submit ]
   [ ⬅️ Back ]  [ ✖️ Cancel ]
 you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ ✅ Added to the earlier report #175.
+  │ ✅ Added to the earlier report #345.
   │ 
-  │ 🛠 Cooling tower fan grinding again  #178
+  │ 🛠 Cooling tower fan grinding again  #348
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -1009,7 +1015,7 @@ you ▸ /acmv
   │    📍 Location: Level 3 Plant Room
   │    🔧 Type: Preventive maintenance
   │    📊 Status: In Progress
-  │    🗓 Est. completion: Week 5 November 2026
+  │    🗓 Est. completion: Week 1 December 2026
   │    🔁 Next job: -
   │ 
   │ ⚪ Cooling tower belt check  ACMV-002
@@ -1057,8 +1063,8 @@ you ▸ /pending
   │ ⏳ Outstanding Jobs (all trades)
   │ 
   │ ❄️ ACMV
-  │    🟡 Replace chiller filters — Level 3 Plant Room — due Week 5
-  │    November 2026
+  │    🟡 Replace chiller filters — Level 3 Plant Room — due Week 1
+  │    December 2026
   │    ⚪ Cooling tower belt check — Roof — due Week 1 December 2026
   │ 
   │ 🛗 Lift & Escalator
@@ -1066,7 +1072,7 @@ you ▸ /pending
   │    December 2026
   │ 
   │ ⚡ Electrical
-  │    ⚪ Thermal scan of main switchboard — MSB room — due Week 4
+  │    ⚪ Thermal scan of main switchboard — MSB room — due Week 5
   │    November 2026
   │ 
   │ 5 outstanding job(s) in total.
@@ -1076,12 +1082,30 @@ you ▸ /pending
 
 #### /myjobs
 
-Tess has no web account, so nothing can be assigned to her (never "everything"). Priya is linked to one.
+Master control assigns an item to Tess on the website; she is a Telegram-only end user, and it shows here (and with "Assigned to" on the website). Priya has nothing assigned, so she sees nothing, never "everything".
 
 ```text
 you ▸ /myjobs
   ┌─ bot ───────────────────────────────────────────────
-  │ ✅ No maintenance jobs are assigned to you.
+  │ 🔧 Your Maintenance Jobs
+  │ 
+  │ ⚪ Thermal scan of main switchboard  ELEC-001
+  │    📍 Location: MSB room
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: Yet to Start
+  │    🗓 Est. completion: Week 5 November 2026
+  │    🔁 Next job: -
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ 🟡 Replace chiller filters  ACMV-001
+  │    📍 Location: Level 3 Plant Room
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: In Progress
+  │    🗓 Est. completion: Week 1 December 2026
+  │    🔁 Next job: -
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ 2 job(s) assigned to you.
   └────────────────────────────────────────────────────
   [ ⬅️ Back ]  [ 🏠 Home ]
 you ▸ /myjobs
@@ -1100,20 +1124,20 @@ you ▸ /defects
   ┌─ bot ───────────────────────────────────────────────
   │ 🛠 Open Defects
   │ 
-  │ 🔴 Cooling tower fan is grinding loudly  #175
+  │ 🔴 Cooling tower fan is grinding loudly  #345
   │    📊 Status: Open
   │    🔸 Priority: medium
-  │    🗓 Reported: 30 Nov 2026
+  │    🗓 Reported: 03 Dec 2026
   │ 
-  │ 🔴 Water dripping from the main valve  #177
+  │ 🔴 Water dripping from the main valve  #347
   │    📊 Status: Open
   │    🔺 Priority: high
-  │    🗓 Reported: 30 Nov 2026
+  │    🗓 Reported: 03 Dec 2026
   │ 
-  │ 🔴 Chiller filters look blocked  #176
+  │ 🔴 Chiller filters look blocked  #346
   │    📊 Status: Open
   │    🔸 Priority: medium
-  │    🗓 Reported: 30 Nov 2026
+  │    🗓 Reported: 03 Dec 2026
   │ 
   │ 3 defect(s).
   └────────────────────────────────────────────────────
@@ -1129,16 +1153,16 @@ you ▸ /calendar
   ┌─ bot ───────────────────────────────────────────────
   │ 📅 Next 7 days
   │ 
-  │ Mon 30 Nov 2026 (today)
+  │ Thu 03 Dec 2026 (today)
   │    🟡 Replace chiller filters — Level 3 Plant Room ACMV-001 · due
   │ 
-  │ Tue 01 Dec 2026 (tomorrow)
+  │ Fri 04 Dec 2026 (tomorrow)
   │    ⚪ Quarterly lift inspection — Block A lifts LIFT-001 · due
   │ 
-  │ Wed 02 Dec 2026
+  │ Sat 05 Dec 2026
   │    ⚪ Cooling tower belt check — Roof ACMV-002 · due
   │ 
-  │ Thu 03 Dec 2026
+  │ Sun 06 Dec 2026
   │    ⚪ Annual fire drill — Main lobby EVT-001 · due
   │ 
   │ ⚠️ 1 overdue — see /overdue
@@ -1148,7 +1172,7 @@ you ▸ /overdue
   ┌─ bot ───────────────────────────────────────────────
   │ 📅 Overdue maintenance
   │ 
-  │ Fri 27 Nov 2026 (3 days overdue)
+  │ Mon 30 Nov 2026 (3 days overdue)
   │    ⚪ Thermal scan of main switchboard — MSB room ELEC-001 ·
   │    overdue
   └────────────────────────────────────────────────────
@@ -1174,24 +1198,92 @@ you ▸ /access
   └────────────────────────────────────────────────────
 ```
 
-#### Assignment alert (pushed by the bot)
+#### Assignment alerts (pushed by the bot)
 
-Sent to a linked member when a defect is assigned to their web account. Checked every 30 s, retried on failure.
+Anyone with access can be assigned, including a Telegram-only end user. They are messaged once per assignment (and again if it is reassigned to them), with a button to open their list. Checked every 30 s, retried on failure.
 
 ```text
-  ┌─ bot → Priya ───────────────────────────────────────
+· Master control assigned two scheduled items and a defect to Tess on the website. Within about 30 seconds:
+  ┌─ bot → Tess ────────────────────────────────────────
   │ 🔔 A defect has been assigned to you.
   │ 
-  │ 🔴 Water leak at B2 pump room  #179
+  │ 🔴 Water leak at B2 pump room  #349
   │    📊 Status: Open
   │    🔺 Priority: high
-  │    👷 Technician: Priya Nair
-  │    🗓 Reported: 30 Nov 2026
+  │    👤 Assigned to: Tess Tan
+  │    🗓 Reported: 03 Dec 2026
   │ 
   │ Steady drip from the main valve.
   │ 
   │ Use /mydefects to see everything assigned to you.
   └────────────────────────────────────────────────────
+  [ 📂 My defects ]  [ 🏠 Home ]
+  ┌─ bot → Tess ────────────────────────────────────────
+  │ 🔔 A scheduled item has been assigned to you.
+  │ 
+  │ 🟡 Replace chiller filters  ACMV-001
+  │    📍 Location: Level 3 Plant Room
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: In Progress
+  │    🗓 Est. completion: Week 1 December 2026
+  │    🔁 Next job: -
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ Tap My jobs below, or send /myjobs, to see everything assigned
+  │    to you.
+  └────────────────────────────────────────────────────
+  [ 👤 My jobs ]  [ 🏠 Home ]
+  ┌─ bot → Tess ────────────────────────────────────────
+  │ 🔔 A scheduled item has been assigned to you.
+  │ 
+  │ ⚪ Thermal scan of main switchboard  ELEC-001
+  │    📍 Location: MSB room
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: Yet to Start
+  │    🗓 Est. completion: Week 5 November 2026
+  │    🔁 Next job: -
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ Tap My jobs below, or send /myjobs, to see everything assigned
+  │    to you.
+  └────────────────────────────────────────────────────
+  [ 👤 My jobs ]  [ 🏠 Home ]
+```
+
+#### Reminder before an item is due
+
+A scheduled item assigned to someone is reminded the day before it starts (or is due), while it is not Completed. Past its date, the reminder says overdue. Sent once.
+
+```text
+· The next day, for an item due tomorrow or already past its date (once each):
+  ┌─ bot → Tess ────────────────────────────────────────
+  │ ⏰ Reminder: an item assigned to you is due soon.
+  │ 
+  │ 🟡 Replace chiller filters  ACMV-001
+  │    📍 Location: Level 3 Plant Room
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: In Progress
+  │    🗓 Est. completion: Week 1 December 2026
+  │    🔁 Next job: -
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ Send /myjobs to see everything assigned to you.
+  └────────────────────────────────────────────────────
+  [ 👤 My jobs ]  [ 🏠 Home ]
+  ┌─ bot → Tess ────────────────────────────────────────
+  │ ⏰ Overdue: an item assigned to you is past its date.
+  │ 
+  │ ⚪ Thermal scan of main switchboard  ELEC-001
+  │    📍 Location: MSB room
+  │    🔧 Type: Preventive maintenance
+  │    📊 Status: Yet to Start
+  │    🗓 Est. completion: Week 5 November 2026
+  │    🔁 Next job: -
+  │    👤 Assigned to: Tess Tan
+  │ 
+  │ Send /myjobs to see everything assigned to you.
+  └────────────────────────────────────────────────────
+  [ 👤 My jobs ]  [ 🏠 Home ]
 ```
 
 <!-- demos:end -->
@@ -1299,7 +1391,8 @@ on both an empty and an existing database.
 | Website: "does not have website access" | the person is not an approved **master control** member linked to a web login (`web-login`) |
 | Website: "Your website access has been withdrawn" | they were revoked or demoted |
 | Someone approved on the website did not get a message | the bot delivers it within ~30 s; the bot must be running |
-| `/myjobs` empty for someone with jobs | the member is not linked to a web account |
+| `/myjobs` empty for someone who should have jobs | the item is not assigned to *them* (check *Assigned to* on the website). A web account is not needed |
+| Assigned someone but they got no message | the bot delivers within ~30 s and must be running; the person must be approved and must have started the bot (a blocked bot is not retried) |
 | Two bots fighting | one polling process per token |
 | Launcher: "Docker is not installed" / "not running" | install Docker Desktop and open it once; the launcher then waits for it |
 | Launcher: "cannot be opened ... unidentified developer" (Mac) | right-click the file → *Open*, or `xattr -dr com.apple.quarantine <folder>` |
@@ -1312,7 +1405,8 @@ on both an empty and an existing database.
 * Similarity is a transparent heuristic, not machine learning; thresholds (`core/similarity.py`) may need tuning on real data.
 * No JSON-schema validation of CSVs yet (basic checks only).
 * Photos: the largest Telegram size at or under 400 KB, otherwise the smallest; no resizing.
-* The website monitors; it does not edit or delete scheduled items or reports (status changes happen elsewhere).
+* Website edits are last-write-wins: if two people edit the same item at once, the later save overwrites the earlier (only the fields each changed). There is no edit history for scheduled items; defects record status changes.
+* Reports cannot be added from the website (they come from Telegram); scheduled items can.
 * A command for an equipment type added while the bot is running works (`/<key>`), and it appears under Maintenance > Service within a minute.
 * Docker Compose and the Dockerfiles are validated (`docker compose config`) and the Mac launcher is tested against a fake Docker, but containers were **not run** in the build environment (no Docker daemon) and the Windows launcher was **not executed**. Try it on each platform before relying on it.
 * The launchers are not code-signed or notarised, so Mac and Windows show a first-run warning.

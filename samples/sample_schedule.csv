@@ -1,0 +1,15 @@
+job_ref,category,description,location,maintenance_type,status,starts_at,ends_at,next_job_date,schedule_note
+ACMV-101,ACMV,Replace chiller filters,Level 3 Plant Room,Preventive,In Progress,2026-12-03 09:00,2026-12-04 17:00,2027-03-03,
+ACMV-102,ACMV,Cooling tower belt check,Roof,Preventive,Yet to Start,2026-12-07 09:00,2026-12-07 12:00,2027-03-07,
+ACMV-103,ACMV,Air handling unit coil cleaning,Level 5 AHU Room,Preventive,Yet to Start,2026-11-25 09:00,2026-11-26 17:00,,Overdue: parts delayed
+LIFT-101,Lift & Escalator,Monthly lift inspection (Lift 2),Block A Lobby,Preventive,Yet to Start,2026-12-03 14:00,2026-12-03 16:00,2027-01-03,
+LIFT-102,Lift,Escalator handrail replacement,Podium Level 1,Corrective,Yet to Start,2026-12-10 08:00,2026-12-10 18:00,,
+ELEC-101,Electrical,Emergency lighting test,Basement 1 Car Park,Preventive,Yet to Start,2026-12-05 20:00,2026-12-05 23:00,2027-06-05,
+ELEC-102,Electrical,Main switchboard thermal scan,Substation,Preventive,Completed,2026-11-20 09:00,2026-11-20 12:00,2027-05-20,Done by contractor
+FIRE-101,Fire Protection,Fire extinguisher inspection,All floors,Preventive,Yet to Start,2026-12-15 09:00,2026-12-16 17:00,2027-06-15,
+FIRE-102,Fire,Sprinkler pump weekly run,Pump Room,Preventive,In Progress,2026-12-02 10:00,2026-12-03 11:00,2026-12-10,
+PLMB-101,Plumbing & Sanitary,Water tank cleaning,Roof Tank,Preventive,Yet to Start,2026-12-20 08:00,2026-12-21 17:00,2027-06-20,
+PLMB-102,Plumbing,Replace leaking tap,Level 2 Pantry,Corrective,Yet to Start,2026-12-04 10:00,2026-12-04 12:00,,
+EVT-101,Event,Fire drill,Whole building,Preventive,Yet to Start,2026-12-09 10:00,2026-12-09 11:30,,All tenants to attend
+EVT-102,Event,Annual tenants' meeting,Level 1 Function Room,Preventive,Yet to Start,2026-12-18 18:00,2026-12-18 20:00,,
+EVT-103,Event,Power shutdown for transformer works,Substation,Preventive,Yet to Start,2026-12-27 00:00,2026-12-27 06:00,,Notice sent to tenants

@@ -7,6 +7,10 @@ def iso(value):
     return value.isoformat() if value else None
 
 
+def assignee(member):
+    return {'id': member.id, 'name': member.display_name, 'tier': member.tier} if member else None
+
+
 def etype(t):
     return {'id': t.id, 'key': t.key, 'name': t.name, 'emoji': t.emoji, 'blurb': t.blurb,
             'sort_order': t.sort_order, 'active': t.active} if t else None
@@ -21,7 +25,7 @@ def scheduled(job):
         'maintenance_type': job.maintenance_type,
         'starts_at': iso(job.starts_at), 'ends_at': iso(job.ends_at),
         'estimated_completion': iso(job.estimated_completion), 'next_job_date': iso(job.next_job_date),
-        'schedule_note': job.schedule_note,
+        'schedule_note': job.schedule_note, 'assignee': assignee(job.assignee),
     }
 
 
@@ -39,6 +43,7 @@ def defect(d, with_detail=False):
         'merged_into_id': d.merged_into_id,
         'merged_count': Defect.query.filter_by(merged_into_id=d.id).count(),
         'building': d.building.name if d.building else None,
+        'assignee': assignee(d.assignee),
     }
     if with_detail:
         out['comments'] = [{'id': c.id, 'text': c.initial_report, 'created_at': iso(c.created_at)}

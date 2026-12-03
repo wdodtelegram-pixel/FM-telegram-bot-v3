@@ -219,7 +219,7 @@ def build():
     sc.say(5004, '/whoami')
     sc.say(5001, '/whoami')
     out['whoami'] = demo('/whoami',
-                         'Tess has no web account; Priya is linked to one (so "assigned to me" works); Alex is master control.', sc)
+                         'Tess is an end user (Telegram only); Priya also has a web account linked; Alex is master control.', sc)
 
     # --- event query ---------------------------------------------------------
     sc = fresh(app_bot)
@@ -299,9 +299,16 @@ def build():
     out['tap'] = demo('Tapping a button', 'Buttons edit the message in place instead of adding a new one.', sc)
     sc = fresh(app_bot); sc.say(5002, '/pending')
     out['pending'] = demo('/pending', 'Everything not yet completed.', sc)
+    from core.models import MaintenanceJob as _MJ
+    from core.services import assignment_service
+    tess_id, priya_id = access.by_chat(5002).id, access.by_chat(5004).id
+    assignment_service.assign('job', _MJ.query.filter_by(job_ref='ACMV-001').one(), tess_id)
+    assignment_service.assign('job', _MJ.query.filter_by(job_ref='ELEC-001').one(), tess_id)
+    s.flush()
     sc = fresh(app_bot); sc.say(5002, '/myjobs'); sc.say(5004, '/myjobs')
-    out['myjobs'] = demo('/myjobs', 'Tess has no web account, so nothing can be assigned to her (never "everything"). '
-                                    'Priya is linked to one.', sc)
+    out['myjobs'] = demo('/myjobs', 'Master control assigns an item to Tess on the website; she is a Telegram-only end user, and it '
+                                    'shows here (and with "Assigned to" on the website). Priya has nothing assigned, so she sees '
+                                    'nothing, never "everything".', sc)
     sc = fresh(app_bot); sc.say(5002, '/defects')
     out['defects'] = demo('/defects', 'Open reports, newest first, up to 25. Reports added to an earlier one are not listed twice.', sc)
     sc = fresh(app_bot); sc.say(5002, '/calendar'); sc.say(5002, '/overdue')
@@ -313,21 +320,42 @@ def build():
 
     # assignment alert for a mapped member
     dd = Defect(title='Water leak at B2 pump room', description='Steady drip from the main valve.',
-                priority='high', building_id=None, reporter_id=web_tech, assigned_technician_id=web_tech,
-                kind='unscheduled', location='B2 pump room', occurred_at=now)
+                priority='high', building_id=None, reporter_id=web_tech, kind='unscheduled',
+                location='B2 pump room', occurred_at=now)
     s.add(dd); s.flush()
+    assignment_service.assign('defect', dd, tess_id)
+    s.flush()
     sc = fresh(app_bot)
-    pending = [p for p in notifications.collect_pending() if p['chat_id'] == 5004]
-    for p in pending[:1]:
-        sc.lines.append(bubble(p['text'], None, False, 'Priya'))
-    out['alert'] = demo('Assignment alert (pushed by the bot)',
-                        'Sent to a linked member when a defect is assigned to their web account. Checked every 30 s, retried on failure.', sc)
+    sc.note('Master control assigned two scheduled items and a defect to Tess on the website. Within about 30 seconds:')
+    for p in notifications.collect_pending():
+        if p['chat_id'] == 5002:
+            sc.lines.append(bubble(p['text'], notifications._keyboard('defect' if p['kind'] == 'defect' else 'job'),
+                                   False, 'Tess'))
+    out['alert'] = demo('Assignment alerts (pushed by the bot)',
+                        'Anyone with access can be assigned, including a Telegram-only end user. They are messaged once per '
+                        'assignment (and again if it is reassigned to them), with a button to open their list. Checked every 30 s, '
+                        'retried on failure.', sc)
+
+    # the day-before reminder: let the assignment alert settle first, then ask what is due
+    from core.models import BotNotificationLog
+    for item in _MJ.query.filter(_MJ.assigned_member_id == tess_id).all():
+        notifications.record_result('job', item.id, tess_id, True)
+    BotNotificationLog.query.update({'delivered_at': datetime.datetime.utcnow() - datetime.timedelta(hours=8)})
+    s.flush()
+    sc = fresh(app_bot)
+    sc.note('The next day, for an item due tomorrow or already past its date (once each):')
+    for p in notifications.collect_pending():
+        if p['chat_id'] == 5002 and p['kind'] == 'job_due':
+            sc.lines.append(bubble(p['text'], notifications._keyboard('job'), False, 'Tess'))
+    out['reminder'] = demo('Reminder before an item is due',
+                           'A scheduled item assigned to someone is reminded the day before it starts (or is due), while it is not '
+                           'Completed. Past its date, the reminder says overdue. Sent once.', sc)
     return out
 
 
 ORDER = ['first_run', 'request', 'approve', 'menu', 'menu_nav', 'menu_other', 'whoami', 'events_today', 'events_pick', 'report_scheduled', 'report_new',
          'report_merge', 'report_cancel', 'service', 'acmv', 'tap', 'pending', 'myjobs', 'defects', 'calendar',
-         'access_cmd', 'alert']
+         'access_cmd', 'alert', 'reminder']
 
 
 def main():

@@ -8,6 +8,8 @@ from api import serializers as ser
 from api.app import ApiError
 from api.paging import paginate
 from core import importer
+from core.db import db
+from core.services import assignment_service, edit_service
 from core.models import Defect, EquipmentType, MaintenanceJob
 from core.when import parse_range
 
@@ -74,3 +76,54 @@ def import_scheduled():
     result = importer.import_csv(text, dry_run=dry)
     return jsonify({'created': result.created, 'updated': result.updated, 'dry_run': dry,
                     'skipped': [{'line': line, 'reason': reason} for line, reason in result.skipped]})
+
+
+def _body():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ApiError('Send the fields as JSON.', 400)
+    return data
+
+
+def _save(fn, *args):
+    try:
+        out = fn(*args)
+        db.session.commit()
+        return out
+    except (edit_service.EditError, assignment_service.AssignError) as exc:
+        db.session.rollback()
+        raise ApiError(str(exc), 400)
+
+
+@bp.post('/scheduled')
+@authn.require_master
+def create_scheduled():
+    job = _save(edit_service.create_job, _body())
+    return jsonify(ser.scheduled(job)), 201
+
+
+@bp.patch('/scheduled/<int:job_id>')
+@authn.require_master
+def update_scheduled(job_id):
+    job = MaintenanceJob.query.get(job_id)
+    if job is None:
+        raise ApiError('Not found', 404)
+    _save(edit_service.update_job, job, _body())
+    return jsonify(ser.scheduled(job))
+
+
+@bp.delete('/scheduled/<int:job_id>')
+@authn.require_master
+def delete_scheduled(job_id):
+    job = MaintenanceJob.query.get(job_id)
+    if job is None:
+        raise ApiError('Not found', 404)
+    _save(edit_service.delete_job, job)
+    return jsonify({'deleted': job_id})
+
+
+@bp.get('/assignees')
+@authn.require_master
+def assignees():
+    """Who an item can be assigned to: every approved member."""
+    return jsonify({'items': assignment_service.assignable_members()})

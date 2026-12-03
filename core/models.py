@@ -84,6 +84,8 @@ class Defect(Base):
     bot_reporter_id = Column(Integer, nullable=True)   # bot_members.id, deliberately no FK
     reporter_label = Column(String, nullable=True)     # display name captured at report time
     assigned_technician_id = Column(Integer, ForeignKey('users.id'), nullable=True)
+    # Who it is assigned to: any approved bot member (end user or master control).
+    assigned_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
     deleted_at = Column(DateTime, nullable=True)
     # Reports store. A defect is 'scheduled' when it was matched to a scheduled
     # item (maintenance_job_id set) and 'unscheduled' otherwise. It has ONE
@@ -101,6 +103,7 @@ class Defect(Base):
                         onupdate=datetime.datetime.utcnow)
 
     technician = relationship('User', foreign_keys=[assigned_technician_id])
+    assignee = relationship('BotMember', foreign_keys=[assigned_member_id])
     building = relationship('Building', backref='defects')
 
 
@@ -130,6 +133,7 @@ class MaintenanceJob(Base):
     next_job_date = Column(Date, nullable=True)
     schedule_note = Column(String, nullable=True)
     assigned_technician_id = Column(Integer, ForeignKey('users.id'), nullable=True)
+    assigned_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
     # The merged scheduled store (scheduled maintenance + events). A scheduled
     # item has a start-to-end timeline; the older date columns are kept.
     starts_at = Column(DateTime, nullable=True)
@@ -138,6 +142,7 @@ class MaintenanceJob(Base):
 
     building = relationship('Building', backref='maintenance_jobs')
     technician = relationship('User', foreign_keys=[assigned_technician_id])
+    assignee = relationship('BotMember', foreign_keys=[assigned_member_id])
 
 
 # ---------------------------------------------------------------------------
@@ -183,11 +188,12 @@ class BotMember(Base):
 class BotNotificationLog(Base):
     """One row per assignment alert already delivered (or given up on)."""
     __tablename__ = 'bot_notification_log'
-    __table_args__ = (UniqueConstraint('kind', 'ref_id', 'user_id', name='uq_bot_notification'),)
+    __table_args__ = (UniqueConstraint('kind', 'ref_id', 'member_id', name='uq_bot_notification_member'),)
     id = Column(Integer, primary_key=True)
-    kind = Column(String(16), nullable=False)       # 'defect' | 'job'
+    kind = Column(String(16), nullable=False)       # 'defect' | 'job' (assigned) | 'job_due' (day-before reminder)
     ref_id = Column(Integer, nullable=False)
-    user_id = Column(Integer, nullable=False)       # the assigned users.id at send time
+    member_id = Column(Integer, nullable=True)      # the bot_members.id that was alerted
+    user_id = Column(Integer, nullable=True)        # legacy: the users.id at send time (pre-0010 rows)
     attempts = Column(Integer, default=0, nullable=False)
     delivered_at = Column(DateTime, nullable=True)
     last_error = Column(String, nullable=True)
