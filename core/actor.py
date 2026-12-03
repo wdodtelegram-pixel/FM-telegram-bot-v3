@@ -8,8 +8,8 @@ from typing import Optional
 class Actor:
     member_id: int
     name: str
-    # The web account this member is mapped to, if an admin mapped one. Bot-only
-    # members have None, and "assigned to me" can never match them.
+    # The web account this member is mapped to, if any (master control sign in to
+    # the website with it). "Assigned to me" does not depend on it: it uses member_id.
     user_id: Optional[int] = None
     tier: str = 'end_user'
 

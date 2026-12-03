@@ -38,13 +38,11 @@ def _render_pending():
     return formatters.pending_message(jobs)
 
 
-def _render_my_jobs(user_id):
-    # list_jobs treats a falsy technician_id as "no filter", which would show a
-    # member with no mapped web account EVERY job. Nothing can be assigned to
-    # them, so say so instead.
-    if not user_id:
+def _render_my_jobs(member_id):
+    # list_jobs treats a falsy member_id as "no filter"; a real member always has an id.
+    if not member_id:
         return formatters.my_jobs_message([])
-    jobs = maintenance_service.list_jobs(technician_id=user_id, outstanding=True)
+    jobs = maintenance_service.list_jobs(member_id=member_id, outstanding=True)
     return formatters.my_jobs_message(jobs)
 
 
@@ -103,7 +101,7 @@ async def pending_command(update, context, user):
 async def my_jobs_command(update, context, user):
     """/myjobs -- outstanding maintenance assigned to you."""
     try:
-        text = await run_db(_render_my_jobs, user.user_id)
+        text = await run_db(_render_my_jobs, user.member_id)
         await reply(update, text, nav_keyboard(back="m:maint"))
     except Exception as exc:
         logger.exception('/myjobs failed')

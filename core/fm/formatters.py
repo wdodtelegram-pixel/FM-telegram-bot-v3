@@ -171,6 +171,8 @@ def _job_block(job) -> str:
     ]
     if job.building is not None:
         lines.insert(2, f"   🏢 Building: {_esc(job.building.name)}")
+    if job.assignee is not None:
+        lines.append(f"   👤 Assigned to: {_esc(job.assignee.display_name)}")
     return "\n".join(lines)
 
 
@@ -227,7 +229,7 @@ def pending_message(jobs) -> str:
 
 
 def my_jobs_message(jobs) -> str:
-    """The reply to /myjobs -- maintenance assigned to the linked user."""
+    """The reply to /myjobs -- maintenance assigned to this member."""
     if not jobs:
         return "✅ <b>No maintenance jobs are assigned to you.</b>"
 
@@ -269,8 +271,8 @@ def _defect_block(defect) -> str:
     ]
     if defect.building is not None:
         lines.append(f"   🏢 Building: {_esc(defect.building.name)}")
-    if defect.technician is not None:
-        lines.append(f"   👷 Technician: {_esc(defect.technician.name)}")
+    if defect.assignee is not None:
+        lines.append(f"   👤 Assigned to: {_esc(defect.assignee.display_name)}")
     if defect.created_at is not None:
         lines.append(f"   🗓 Reported: {defect.created_at.strftime('%d %b %Y')}")
     return "\n".join(lines)
@@ -300,10 +302,28 @@ def defect_created_message(defect) -> str:
     ])
 
 
+def job_assigned_message(job) -> str:
+    """Pushed to the assigned person when a scheduled item is assigned to them."""
+    return "\n".join([
+        "🔔 <b>A scheduled item has been assigned to you.</b>",
+        "",
+        _job_block(job),
+        "",
+        "Tap <b>My jobs</b> below, or send /myjobs, to see everything assigned to you.",
+    ])
+
+
+def job_due_message(job, overdue=False) -> str:
+    """The reminder sent the day before an assigned item is due (or once it is overdue)."""
+    head = ("⏰ <b>Overdue: an item assigned to you is past its date.</b>" if overdue
+            else "⏰ <b>Reminder: an item assigned to you is due soon.</b>")
+    return "\n".join([head, "", _job_block(job), "",
+                       "Send /myjobs to see everything assigned to you."])
+
+
 def defect_assigned_message(defect) -> str:
     """
-    Pushed to the assigned person when a defect is assigned to their web account.
-    Sent by services/notifications.py, not by the bot process.
+    Pushed to the assigned person when a defect is assigned to them (in the website).
     """
     return "\n".join([
         "🔔 <b>A defect has been assigned to you.</b>",

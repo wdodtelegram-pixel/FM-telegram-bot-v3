@@ -18,13 +18,22 @@ def _defect(world, **kw):
     return d
 
 
-def test_mydefects_is_the_mapped_accounts_assignments_and_empty_without_one(session, world):
-    mine = _defect(world, assigned_technician_id=world['tech'].id)
+def _member(session, chat, name='Eve'):
+    from core.models import BotMember
+    m = BotMember(telegram_chat_id=chat, display_name=name, status='approved', tier='end_user')
+    session.add(m); session.flush()
+    return m
+
+
+def test_mydefects_is_the_members_assignments_whether_or_not_they_have_a_web_account(session, world):
+    eve = _member(session, 7101)                        # Telegram-only end user: no users row
+    mine = _defect(world, assigned_member_id=eve.id)
     _defect(world)                                      # unassigned
-    seen = ds.list_visible_defects(actor(user_id=world['tech'].id), assigned_only=True)
+    seen = ds.list_visible_defects(actor(member_id=eve.id), assigned_only=True)
     assert [d.id for d in seen] == [mine.id]
-    # The IS NULL trap: no mapped account must NOT mean "all unassigned defects".
-    assert ds.list_visible_defects(actor(user_id=None), assigned_only=True) == []
+    # Someone with nothing assigned sees nothing, never "all unassigned defects".
+    other = _member(session, 7102, 'Zed')
+    assert ds.list_visible_defects(actor(member_id=other.id), assigned_only=True) == []
 
 
 def test_everyone_sees_every_open_defect(session, world):
@@ -47,18 +56,19 @@ def test_list_cap_is_25(session, world):
 
 
 def test_maintenance_reads_and_unknown_category(session, world):
+    eve = _member(session, 7103)
     session.add(MaintenanceJob(job_ref='ACMV-T1', category='ACMV', description='Filter', location='L3',
                                maintenance_type='Preventive', status='In Progress',
-                               assigned_technician_id=world['tech'].id))
+                               assigned_member_id=eve.id))
     session.flush()
     assert any(j.job_ref == 'ACMV-T1' for j in ms.list_jobs(outstanding=True))
-    assert [j.job_ref for j in ms.list_jobs(technician_id=world['tech'].id)] == ['ACMV-T1']
+    assert [j.job_ref for j in ms.list_jobs(member_id=eve.id)] == ['ACMV-T1']
     assert ms.summary_counts()['acmv']['In Progress'] >= 1
     with pytest.raises(ms.MaintenanceError):
         ms.jobs_for_category('nonsense')
 
 
-def test_myjobs_for_member_without_web_account_is_empty_not_everything(session, world):
+def test_myjobs_with_no_member_is_empty_not_everything(session, world):
     from botapp.handlers import browse
     session.add(MaintenanceJob(job_ref='LIFT-T1', category='Lift', description='Cable', location='B1',
                                maintenance_type='Preventive', status='Yet to Start'))

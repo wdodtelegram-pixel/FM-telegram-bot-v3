@@ -20,7 +20,7 @@ class MaintenanceError(Exception):
 
 
 def list_jobs(category=None, status=None, maintenance_type=None, building_id=None,
-              technician_id=None, outstanding=None, overdue=None, search=None,
+              member_id=None, outstanding=None, overdue=None, search=None,
               limit=None):
     """
     Filtered job list, newest schedule first.
@@ -52,8 +52,8 @@ def list_jobs(category=None, status=None, maintenance_type=None, building_id=Non
     if building_id:
         query = query.filter(MaintenanceJob.building_id == building_id)
 
-    if technician_id:
-        query = query.filter(MaintenanceJob.assigned_technician_id == technician_id)
+    if member_id:
+        query = query.filter(MaintenanceJob.assigned_member_id == member_id)
 
     if outstanding:
         query = query.filter(MaintenanceJob.status != catalog.STATUS_COMPLETED)

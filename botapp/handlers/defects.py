@@ -34,7 +34,7 @@ async def defects_command(update, context, user):
 
 @require_member
 async def my_defects_command(update, context, user):
-    """/mydefects -- defects assigned to the linked web account."""
+    """/mydefects -- defects assigned to you."""
     try:
         text = await run_db(_render_defects, user, True)
         await reply(update, text, nav_keyboard(back="m:def"))
