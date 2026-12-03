@@ -77,6 +77,7 @@ def help_message(user=None) -> str:
         "<i>Everything is also reachable from the buttons: send /menu.</i>",
         "",
         "<b>Maintenance</b>",
+        "/upcoming — everything not done, sorted by date (sort and filter)",
         "/service — routine maintenance dashboard",
         "/major — major maintenance projects",
         "",
@@ -478,6 +479,72 @@ def _day_heading(day, today) -> str:
         n = -delta
         return f"{text} ({n} day{'s' if n != 1 else ''} overdue)"
     return text
+
+
+# ---------------------------------------------------------------------------
+# Upcoming: the all-items overview
+# ---------------------------------------------------------------------------
+UPCOMING_PAGE_SIZE = 8
+_SORT_TITLE = {"soonest": "Soonest first", "latest": "Latest first", "trade": "By trade"}
+_SHOW_TITLE = {"all": "All", "overdue": "Overdue", "week": "This week", "month": "This month"}
+
+
+def _relative(day, today) -> str:
+    delta = (day - today).days
+    if delta == 0:
+        return "today"
+    if delta == 1:
+        return "tomorrow"
+    if delta == -1:
+        return "1 day overdue"
+    if delta < 0:
+        return f"{-delta} days overdue"
+    return f"in {delta} days"
+
+
+def _upcoming_icon(job, today) -> str:
+    due = job.due_date
+    if due is None:
+        return "⚪"
+    if due < today:
+        return "🔴"
+    return "🟡" if (due - today).days <= 6 else "⚪"
+
+
+def upcoming_message(page_items, counts, sort, show, page, pages, today=None) -> str:
+    """One page of the Upcoming overview, with the counts in the header."""
+    today = today or config.today()
+    lines = ["📅 <b>Upcoming maintenance</b>",
+             f"<i>{counts['overdue']} overdue · {counts['week']} this week · {counts['total']} not done</i>",
+             f"Showing: <b>{_SHOW_TITLE[show]}</b> · Sorted: <b>{_SORT_TITLE[sort]}</b>"
+             + (f" · page {page + 1} of {pages}" if pages > 1 else ""),
+             ""]
+    if not page_items:
+        lines.append({"all": "✅ Nothing is outstanding.", "overdue": "✅ Nothing is overdue.",
+                      "week": "Nothing is due in the next 7 days.",
+                      "month": "Nothing is due in the next 30 days."}[show])
+        return "\n".join(lines)
+
+    current_trade = None
+    for job in page_items:
+        if sort == "trade" and job.category != current_trade:
+            current_trade = job.category
+            key = catalog.category_key(job.category)
+            emoji = catalog.CATEGORIES[key]["emoji"] if key else "▫️"
+            lines += ["", f"{emoji} <b>{_esc(job.category)}</b>"]
+        due = job.due_date
+        when = f"{due:%a %d %b}  <i>({_relative(due, today)})</i>" if due else "<i>no date</i>"
+        lines.append(f"{_upcoming_icon(job, today)} <b>{when}</b> — {_esc(job.description)}")
+        bits = [_esc(job.location)]
+        if job.building is not None:
+            bits.append(_esc(job.building.name))
+        if job.zone:
+            bits.append(f"Zone {job.zone}")
+        bits.append(f"<code>{_esc(job.job_ref)}</code>")
+        if job.frequency:
+            bits.append(_esc(job.frequency))
+        lines.append("      " + " · ".join(bits))
+    return "\n".join(lines).strip()
 
 
 # ---------------------------------------------------------------------------

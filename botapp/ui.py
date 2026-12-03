@@ -8,6 +8,7 @@ modules stay short.
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
+from telegram.error import BadRequest
 
 MAX_MESSAGE_LENGTH = 4096  # Telegram's hard limit
 
@@ -105,9 +106,14 @@ async def reply(update, text, keyboard=None):
         # A button press edits its message in place, but only for the first
         # chunk -- any overflow has to be sent as a new message.
         if update.callback_query and index == 0:
-            await update.callback_query.edit_message_text(
-                chunk, parse_mode=ParseMode.HTML, reply_markup=markup
-            )
+            try:
+                await update.callback_query.edit_message_text(
+                    chunk, parse_mode=ParseMode.HTML, reply_markup=markup
+                )
+            except BadRequest as exc:
+                # Tapping a button that leads to the screen already shown is not an error.
+                if 'not modified' not in str(exc).lower():
+                    raise
         else:
             await update.effective_chat.send_message(
                 chunk, parse_mode=ParseMode.HTML, reply_markup=markup

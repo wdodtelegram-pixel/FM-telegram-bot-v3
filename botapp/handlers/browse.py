@@ -50,6 +50,55 @@ def _render_my_jobs(member_id):
     return formatters.my_jobs_message(jobs, projects)
 
 
+_SORT_CODES = {'s': 'soonest', 'l': 'latest', 't': 'trade'}
+_SHOW_CODES = {'a': 'all', 'o': 'overdue', 'w': 'week', 'm': 'month'}
+_SORT_NEXT = {'s': 'l', 'l': 't', 't': 's'}
+
+
+def _render_upcoming(sort, show, page):
+    """(text, pages, page): one page of the Upcoming overview; an out-of-range page is clamped."""
+    data = maintenance_service.upcoming(_SORT_CODES[sort], _SHOW_CODES[show])
+    items = data['items']
+    size = formatters.UPCOMING_PAGE_SIZE
+    pages = max(1, -(-len(items) // size))
+    page = min(max(page, 0), pages - 1)
+    text = formatters.upcoming_message(items[page * size:(page + 1) * size], data['counts'],
+                                       _SORT_CODES[sort], _SHOW_CODES[show], page, pages)
+    return text, pages, page
+
+
+def upcoming_keyboard(sort, show, page, pages):
+    """Sort (cycles), the four filters, paging, then Back and Home. State lives in the button data."""
+    def data(srt=sort, shw=show, pg=0):
+        return f"m:up:{srt}:{shw}:{pg}"
+    sort_label = {'s': 'Soonest first', 'l': 'Latest first', 't': 'By trade'}[sort]
+    chips = [("All", 'a'), ("🔴 Overdue", 'o'), ("🟡 This week", 'w'), ("🗓 This month", 'm')]
+    rows = [[InlineKeyboardButton(f"↕ Sort: {sort_label}", callback_data=data(srt=_SORT_NEXT[sort], pg=0))],
+            [InlineKeyboardButton(("✔ " if code == show else "") + label, callback_data=data(shw=code))
+             for label, code in chips[:2]],
+            [InlineKeyboardButton(("✔ " if code == show else "") + label, callback_data=data(shw=code))
+             for label, code in chips[2:]]]
+    if pages > 1:
+        paging = []
+        if page > 0:
+            paging.append(InlineKeyboardButton("◀ Prev", callback_data=data(pg=page - 1)))
+        if page < pages - 1:
+            paging.append(InlineKeyboardButton("Next ▶", callback_data=data(pg=page + 1)))
+        rows.append(paging)
+    return InlineKeyboardMarkup(rows + list(nav_keyboard(back="m:maint").inline_keyboard))
+
+
+@require_member
+async def upcoming_command(update, context, user, sort='s', show='a', page=0):
+    """/upcoming -- everything not done, sorted by date; sort, filter and page with the buttons."""
+    try:
+        text, pages, page = await run_db(_render_upcoming, sort, show, page)
+        await reply(update, text, upcoming_keyboard(sort, show, page, pages))
+    except Exception as exc:
+        logger.exception('/upcoming failed')
+        await reply(update, formatters.error_message(exc))
+
+
 def _render_major(show_finished):
     return formatters.major_message(major_service.list_projects(), show_finished=show_finished)
 

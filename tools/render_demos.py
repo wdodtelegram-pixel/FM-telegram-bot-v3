@@ -309,6 +309,13 @@ def build():
                        'types added later are always one tap away in the menu.', sc)
     sc = fresh(app_bot); sc.tap(5002, 'Lift', 'cat:lift')
     out['tap'] = demo('Tapping a button', 'Buttons edit the message in place instead of adding a new one.', sc)
+    sc = fresh(app_bot)
+    sc.say(5002, '/upcoming'); sc.tap(5002, 'Sort: Soonest first', 'm:up:l:a:0'); sc.tap(5002, 'Overdue', 'm:up:l:o:0')
+    out['upcoming'] = demo('/upcoming  (Maintenance > Upcoming)',
+                           'Everything not yet done, in one list, with the counts on top. Overdue work is flagged 🔴 and sorts to the '
+                           'top; the next 7 days are 🟡. The sort button cycles Soonest first, Latest first and By trade; the filter '
+                           'chips show All, Overdue, This week or This month; long lists are paged (8 per page) with Prev and Next. '
+                           'Done items, switched-off trades and Major maintenance are not in it.', sc)
     sc = fresh(app_bot); sc.say(5002, '/pending')
     out['pending'] = demo('/pending', 'Everything not yet completed.', sc)
     from core.models import MaintenanceJob as _MJ
@@ -377,7 +384,7 @@ def build():
 
 ORDER = ['first_run', 'request', 'approve', 'menu', 'menu_nav', 'menu_other', 'whoami', 'events_today', 'events_pick', 'report_scheduled', 'report_new',
          'report_merge', 'report_cancel', 'service', 'acmv', 'tap', 'pending', 'myjobs', 'defects', 'calendar',
-         'access_cmd', 'alert', 'reminder', 'major', 'myjobs_major']
+         'access_cmd', 'alert', 'reminder', 'major', 'myjobs_major', 'upcoming']
 
 
 def main():

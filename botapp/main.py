@@ -200,6 +200,7 @@ def build_application(token, bot=None):
     application.add_handler(CommandHandler("pending", browse.pending_command))
     application.add_handler(CommandHandler("myjobs", browse.my_jobs_command))
     application.add_handler(CommandHandler("major", browse.major_command))
+    application.add_handler(CommandHandler("upcoming", browse.upcoming_command))
     application.add_handler(CommandHandler("refresh", browse.refresh_command))
     application.add_handler(CommandHandler("calendar", browse.calendar_command))
     application.add_handler(CommandHandler("today", partial(browse.calendar_command, mode="today")))

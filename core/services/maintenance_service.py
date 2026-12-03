@@ -175,3 +175,62 @@ def events_between(start, end, equipment_type_id=None):
         func.coalesce(MaintenanceJob.starts_at, MaintenanceJob.ends_at,
                       MaintenanceJob.estimated_completion).asc(),
         MaintenanceJob.job_ref.asc()).all()
+
+
+# ---------------------------------------------------------------------------
+# Upcoming: everything not done, one list, sortable (the Telegram overview)
+# ---------------------------------------------------------------------------
+SORTS = ('soonest', 'latest', 'trade')
+SHOWS = ('all', 'overdue', 'week', 'month')
+
+
+def upcoming(sort='soonest', show='all', today=None):
+    """
+    Every not-done item of a live trade, as {'items': [...], 'counts': {...}}.
+
+    sort:  soonest (oldest overdue first, then the nearest), latest (the furthest first), or trade
+           (grouped by trade in catalog order, soonest first inside each).
+    show:  all, overdue (before today), week (today..+6) or month (today..+29). Undated items are
+           listed last under 'all' and left out of the other filters.
+    counts (over everything not done, whatever the filter): total, overdue, week, month, undated.
+    """
+    if sort not in SORTS:
+        raise MaintenanceError(f'Unknown sort: {sort}')
+    if show not in SHOWS:
+        raise MaintenanceError(f'Unknown filter: {show}')
+    today = today or config.today()
+    week_end = today + datetime.timedelta(days=6)
+    month_end = today + datetime.timedelta(days=29)
+
+    jobs = MaintenanceJob.query.filter(visible(), MaintenanceJob.done.is_(False)).all()
+    dated = [(j.due_date, j) for j in jobs]
+
+    counts = {'total': len(jobs), 'overdue': 0, 'week': 0, 'month': 0,
+              'undated': sum(1 for d, _ in dated if d is None)}
+    for d, _ in dated:
+        if d is None:
+            continue
+        if d < today:
+            counts['overdue'] += 1
+        elif d <= week_end:
+            counts['week'] += 1
+        if today <= d <= month_end:
+            counts['month'] += 1
+
+    def keep(d):
+        if show == 'all':
+            return True
+        if d is None:
+            return False
+        return {'overdue': d < today, 'week': today <= d <= week_end, 'month': today <= d <= month_end}[show]
+
+    rows = [(d, j) for d, j in dated if keep(d)]
+    order = {name: i for i, name in enumerate(catalog.CATEGORY_NAMES)}
+    far = datetime.date.max
+    if sort == 'soonest':
+        rows.sort(key=lambda r: (r[0] is None, r[0] or far, r[1].job_ref))
+    elif sort == 'latest':
+        rows.sort(key=lambda r: (r[0] is None, -(r[0].toordinal()) if r[0] else 0, r[1].job_ref))
+    else:
+        rows.sort(key=lambda r: (order.get(r[1].category, 99), r[0] is None, r[0] or far, r[1].job_ref))
+    return {'items': [j for _, j in rows], 'counts': counts}
