@@ -13,7 +13,7 @@ from core.db import db
 from core.equipment import get_by_key_or_name
 from core.fm import catalog
 from core.fm.date_utils import week_string_to_date
-from core.models import Defect, DefectComment, MaintenanceJob
+from core.models import Defect, DefectComment, EquipmentType, MaintenanceJob
 from core.services import assignment_service
 
 DEFECT_STATUSES = ('Open', 'Reviewed', 'Ongoing', 'Done', 'Completed')
@@ -57,7 +57,7 @@ def _day(data, key, label):
 
 
 # --- scheduled items --------------------------------------------------------
-def _apply_job(job, data, creating):
+def _apply_job(job, data, creating, by_member_id=None):
     if 'category' in data or creating:
         etype = _type(_text(data, 'category'))
         job.category, job.equipment_type_id = etype.name, etype.id
@@ -67,16 +67,20 @@ def _apply_job(job, data, creating):
             if not value:
                 raise EditError(f'{label} cannot be empty.')
             setattr(job, key, value)
-    if 'maintenance_type' in data or creating:
-        value = catalog.canonical_type(_text(data, 'maintenance_type') or 'Preventive', default=None)
-        if not value:
-            raise EditError('Maintenance type must be Preventive or Corrective.')
-        job.maintenance_type = value
-    if 'status' in data or creating:
-        value = catalog.canonical_status(_text(data, 'status') or 'Yet to Start', default=None)
-        if not value:
-            raise EditError('Status must be Yet to Start, In Progress or Completed.')
-        job.status = value
+    if 'frequency' in data:
+        raw = _text(data, 'frequency')
+        value = catalog.canonical_frequency(raw) if raw else None
+        if raw and value is None:
+            raise EditError(f'Frequency must be one of: {", ".join(catalog.FREQUENCIES)}.')
+        job.frequency = value
+    if 'zone' in data:
+        try:
+            job.zone = catalog.parse_zone(data.get('zone'))
+        except ValueError as exc:
+            raise EditError(str(exc).capitalize() + '.')
+    if 'building' in data:
+        building = importer.get_or_create_building(_text(data, 'building'))
+        job.building_id = building.id if building else None
     if 'starts_at' in data:
         job.starts_at = _when(data, 'starts_at', 'the start')
     if 'ends_at' in data:
@@ -85,13 +89,23 @@ def _apply_job(job, data, creating):
         raise EditError('The end is before the start.')
     if 'estimated_completion' in data:
         job.estimated_completion = _day(data, 'estimated_completion', 'the due date')
-    if 'next_job_date' in data:
-        job.next_job_date = _day(data, 'next_job_date', 'the next job date')
+    elif 'ends_at' in data and job.ends_at:
+        job.estimated_completion = job.ends_at.date()          # the due date follows the end
     if 'schedule_note' in data:
         job.schedule_note = _text(data, 'schedule_note') or None
+    if 'done' in data:
+        done = bool(data['done'])
+        if done != bool(job.done):
+            job.done = done
+            job.done_at = datetime.datetime.utcnow() if done else None
+            job.done_by_member_id = by_member_id if done else None
+
+    etype = EquipmentType.query.get(job.equipment_type_id) if job.equipment_type_id else None
+    if etype is not None and etype.key == catalog.ZONE_CATEGORY_KEY and not job.zone:
+        raise EditError('Landscaping items need a zone (1, 2, 3 or 4).')
 
 
-def create_job(data):
+def create_job(data, by_member_id=None):
     ref = _text(data, 'job_ref')
     if not ref:
         etype = _type(_text(data, 'category'))
@@ -99,7 +113,7 @@ def create_job(data):
     elif MaintenanceJob.query.filter_by(job_ref=ref).first():
         raise EditError(f'A scheduled item with reference {ref} already exists.')
     job = MaintenanceJob(job_ref=ref)
-    _apply_job(job, data, creating=True)
+    _apply_job(job, data, creating=True, by_member_id=by_member_id)
     if job.estimated_completion is None and job.ends_at:
         job.estimated_completion = job.ends_at.date()
     db.session.add(job)
@@ -109,8 +123,8 @@ def create_job(data):
     return job
 
 
-def update_job(job, data):
-    _apply_job(job, data, creating=False)
+def update_job(job, data, by_member_id=None):
+    _apply_job(job, data, creating=False, by_member_id=by_member_id)
     if 'assignee_id' in data:
         assignment_service.assign('job', job, data['assignee_id'])
     db.session.flush()

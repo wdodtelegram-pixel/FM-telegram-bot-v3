@@ -20,7 +20,7 @@ def dashboard():
     start = datetime.datetime.combine(today, datetime.time())
     week_end = start + datetime.timedelta(days=7)
     day_end = start + datetime.timedelta(days=1)
-    open_jobs = MaintenanceJob.status != catalog.STATUS_COMPLETED
+    open_jobs = MaintenanceJob.done.is_(False)
 
     def overlapping(lo, hi):
         return MaintenanceJob.query.filter(
@@ -33,10 +33,12 @@ def dashboard():
     for t in EquipmentType.query.filter_by(active=True).order_by(EquipmentType.sort_order, EquipmentType.id):
         total = MaintenanceJob.query.filter_by(equipment_type_id=t.id).count()
         open_n = MaintenanceJob.query.filter(MaintenanceJob.equipment_type_id == t.id, open_jobs).count()
+        overdue_n = MaintenanceJob.query.filter(MaintenanceJob.equipment_type_id == t.id, open_jobs,
+                                                MaintenanceJob.due_expr() < today).count()
         reports = Defect.query.filter(Defect.equipment_type_id == t.id, Defect.merged_into_id.is_(None),
                                       Defect.deleted_at.is_(None)).count()
         by_type.append({'key': t.key, 'name': t.name, 'emoji': t.emoji, 'scheduled_total': total,
-                        'scheduled_open': open_n, 'reports': reports})
+                        'scheduled_open': open_n, 'scheduled_overdue': overdue_n, 'reports': reports})
 
     reports = Defect.query.filter(Defect.deleted_at.is_(None), Defect.merged_into_id.is_(None))
     status_counts = dict(db.session.query(Defect.status, func.count(Defect.id))
@@ -49,9 +51,7 @@ def dashboard():
             'total': MaintenanceJob.query.count(),
             'today': overlapping(start, day_end),
             'next_7_days': overlapping(start, week_end),
-            'overdue': MaintenanceJob.query.filter(
-                open_jobs, MaintenanceJob.estimated_completion.isnot(None),
-                MaintenanceJob.estimated_completion < today).count(),
+            'overdue': MaintenanceJob.query.filter(open_jobs, MaintenanceJob.due_expr() < today).count(),
             'by_type': by_type,
         },
         'reports': {

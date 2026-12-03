@@ -17,14 +17,15 @@ def restore_catalog():
     catalog.KEY_BY_NAME.update({m['name']: k for k, m in catalog.CATEGORIES.items()})
 
 
-def test_seeded_with_five_trades_and_event(session):
-    keys = [t.key for t in equipment.list_types()]
-    assert keys[:5] == ['acmv', 'lift', 'electrical', 'fire', 'plumbing'] and 'event' in keys
+def test_seeded_trades_are_acmv_lift_event_and_landscaping_with_the_old_three_disabled(session):
+    assert [t.key for t in equipment.list_types()] == ['acmv', 'lift', 'event', 'landscaping']
+    old = {t.key: t.active for t in equipment.list_types(include_inactive=True)}
+    assert old['electrical'] is old['fire'] is old['plumbing'] is False      # kept, but switched off
 
 
 def test_load_catalog_refreshes_in_place_and_includes_event(session):
     same_dict = catalog.CATEGORIES
-    assert equipment.load_catalog() >= 6
+    assert equipment.load_catalog() == 4
     assert same_dict is catalog.CATEGORIES and 'event' in catalog.CATEGORIES
     assert catalog.category_key('Event') == 'event'
 

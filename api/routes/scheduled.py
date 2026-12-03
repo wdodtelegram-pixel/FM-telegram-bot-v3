@@ -1,16 +1,16 @@
 import datetime
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 from sqlalchemy import and_, func, or_
 
 from api import auth as authn
 from api import serializers as ser
 from api.app import ApiError
 from api.paging import paginate
-from core import importer
+from core import config, importer
 from core.db import db
 from core.services import assignment_service, edit_service
-from core.models import Defect, EquipmentType, MaintenanceJob
+from core.models import Building, Defect, EquipmentType, MaintenanceJob
 from core.when import parse_range
 
 bp = Blueprint('scheduled', __name__)
@@ -25,8 +25,15 @@ def list_scheduled():
         if t is None:
             raise ApiError('Unknown equipment type', 400)
         q = q.filter(MaintenanceJob.equipment_type_id == t.id)
-    if request.args.get('status'):
-        q = q.filter(MaintenanceJob.status == request.args['status'])
+    show = request.args.get('show')            # open | done | overdue (default: everything)
+    if show == 'open':
+        q = q.filter(MaintenanceJob.done.is_(False))
+    elif show == 'done':
+        q = q.filter(MaintenanceJob.done.is_(True))
+    elif show == 'overdue':
+        q = q.filter(MaintenanceJob.done.is_(False), MaintenanceJob.due_expr() < config.today())
+    if request.args.get('zone'):
+        q = q.filter(MaintenanceJob.zone == request.args.get('zone', type=int))
     if request.args.get('q'):
         like = f"%{request.args['q'].strip()}%"
         q = q.filter(or_(MaintenanceJob.description.ilike(like), MaintenanceJob.location.ilike(like),
@@ -42,8 +49,7 @@ def list_scheduled():
             and_(has_tl, func.coalesce(MaintenanceJob.starts_at, MaintenanceJob.ends_at) <= hi,
                  func.coalesce(MaintenanceJob.ends_at, MaintenanceJob.starts_at) >= lo),
             and_(~has_tl,
-                 func.coalesce(MaintenanceJob.next_job_date, MaintenanceJob.estimated_completion) >= lo.date(),
-                 func.coalesce(MaintenanceJob.next_job_date, MaintenanceJob.estimated_completion) <= hi.date())))
+                 MaintenanceJob.due_expr() >= lo.date(), MaintenanceJob.due_expr() <= hi.date())))
     q = q.order_by(func.coalesce(MaintenanceJob.starts_at, MaintenanceJob.ends_at).asc().nullslast(),
                    MaintenanceJob.job_ref.asc())
     page = paginate(q)
@@ -98,7 +104,7 @@ def _save(fn, *args):
 @bp.post('/scheduled')
 @authn.require_master
 def create_scheduled():
-    job = _save(edit_service.create_job, _body())
+    job = _save(edit_service.create_job, _body(), g.member.id)
     return jsonify(ser.scheduled(job)), 201
 
 
@@ -108,7 +114,7 @@ def update_scheduled(job_id):
     job = MaintenanceJob.query.get(job_id)
     if job is None:
         raise ApiError('Not found', 404)
-    _save(edit_service.update_job, job, _body())
+    _save(edit_service.update_job, job, _body(), g.member.id)
     return jsonify(ser.scheduled(job))
 
 
@@ -127,3 +133,9 @@ def delete_scheduled(job_id):
 def assignees():
     """Who an item can be assigned to: every approved member."""
     return jsonify({'items': assignment_service.assignable_members()})
+
+
+@bp.get('/buildings')
+@authn.require_master
+def buildings():
+    return jsonify({'items': [{'id': b.id, 'name': b.name} for b in Building.query.order_by(Building.name)]})

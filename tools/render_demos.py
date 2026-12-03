@@ -118,20 +118,23 @@ def build():
     BotMember.query.delete()
     s.flush()
 
-    acmv, lift, elec, event = (equipment.get_by_key_or_name(k) for k in ('acmv', 'lift', 'electrical', 'event'))
+    acmv, lift, land, event = (equipment.get_by_key_or_name(k) for k in ('acmv', 'lift', 'landscaping', 'event'))
 
-    def job(ref, etype, desc, loc, start, end, status='Yet to Start'):
+    def job(ref, etype, desc, loc, start, end, frequency=None, zone=None, done=False):
         j = MaintenanceJob(job_ref=ref, category=etype.name, equipment_type_id=etype.id, description=desc,
-                           location=loc, maintenance_type='Preventive', status=status, starts_at=start,
-                           ends_at=end, estimated_completion=end.date() if end else None)
+                           location=loc, starts_at=start, ends_at=end, estimated_completion=end.date() if end else None,
+                           frequency=frequency, zone=zone, done=done)
         s.add(j); s.flush(); return j
 
     today9 = datetime.datetime.combine(now.date(), datetime.time(9, 0))
-    job('ACMV-001', acmv, 'Replace chiller filters', 'Level 3 Plant Room', today9, today9 + D(hours=8), 'In Progress')
-    job('ACMV-002', acmv, 'Cooling tower belt check', 'Roof', today9 + D(days=2), today9 + D(days=2, hours=3))
-    job('LIFT-001', lift, 'Quarterly lift inspection', 'Block A lifts', today9 + D(days=1, hours=1), today9 + D(days=1, hours=3))
+    job('ACMV-001', acmv, 'Replace chiller filters', 'Level 3 Plant Room', today9, today9 + D(hours=8), 'Quarterly')
+    job('ACMV-002', acmv, 'Cooling tower belt check', 'Roof', today9 + D(days=2), today9 + D(days=2, hours=3), 'Monthly')
+    job('ACMV-000', acmv, 'Chilled water pump inspection', 'Basement plant room', today9 - D(days=20),
+        today9 - D(days=20) + D(hours=3), 'Yearly', done=True)
+    job('LIFT-001', lift, 'Quarterly lift inspection', 'Block A lifts', today9 + D(days=1, hours=1), today9 + D(days=1, hours=3), 'Quarterly')
     job('EVT-001', event, 'Annual fire drill', 'Main lobby', today9 + D(days=3, hours=1), today9 + D(days=3, hours=2))
-    job('ELEC-001', elec, 'Thermal scan of main switchboard', 'MSB room', today9 - D(days=3), today9 - D(days=3) + D(hours=2))
+    job('LAND-001', land, 'Hedge trimming', 'Entrance drive', today9 - D(days=3), today9 - D(days=3) + D(hours=4), 'Monthly', zone=2)
+    job('LAND-002', land, 'Lawn mowing and edging', 'Podium garden', today9 + D(days=1), today9 + D(days=1, hours=4), 'Weekly', zone=1)
 
     # people: master control, an end user, a mapped end user with an assigned defect
     web_tech = s.execute(__import__('sqlalchemy').text(
@@ -253,10 +256,10 @@ def build():
     sc = fresh(app_bot)
     sc.say(5004, '/report')
     sc.tap(5004, '3 hours ago', 'rp:when:h3')
-    sc.tap(5004, 'Plumbing', 'rp:type:plumbing')
-    sc.say(5004, 'Basement 2 pump room')
-    sc.say(5004, 'Water dripping from the main valve')
-    sc.say(5004, 'Sump pump 3')
+    sc.tap(5004, 'Landscaping', 'rp:type:landscaping')
+    sc.say(5004, 'Podium garden, Zone 1')
+    sc.say(5004, 'Sprinkler head leaking onto the path')
+    sc.say(5004, 'Sprinkler head 3')
     sc.tap(5004, 'High', 'rp:pri:high')
     sc.tap(5004, 'Skip', 'rp:skip')
     sc.tap(5004, 'Submit', 'rp:ok')
@@ -280,7 +283,7 @@ def build():
     sc = fresh(app_bot)
     sc.say(5002, '/report')
     sc.tap(5002, 'Just now', 'rp:when:now')
-    sc.tap(5002, 'Electrical', 'rp:type:electrical')
+    sc.tap(5002, 'Lift & Escalator', 'rp:type:lift')
     sc.tap(5002, 'Back', 'rp:back')
     sc.tap(5002, 'Back', 'rp:back')
     sc.tap(5002, 'Cancel', 'rp:cancel')
@@ -292,8 +295,8 @@ def build():
     sc = fresh(app_bot); sc.say(5002, '/service')
     out['service'] = demo('/service', 'Every equipment type on one screen. Types come from the editable list.', sc)
     sc = fresh(app_bot); sc.say(5002, '/acmv')
-    out['acmv'] = demo('/acmv  (and /lift, /electrical, /fire, /plumbing, /event)',
-                       'One equipment type, unfinished work first. Commands exist for the types present at start-up; '
+    out['acmv'] = demo('/acmv  (and /lift, /landscaping, /event)',
+                       'One equipment type, not-done items first, soonest due first. Frequency and Due replace the old Type, Status and Next job. Commands exist for the types present at start-up; '
                        'types added later are always one tap away in the menu.', sc)
     sc = fresh(app_bot); sc.tap(5002, 'Lift', 'cat:lift')
     out['tap'] = demo('Tapping a button', 'Buttons edit the message in place instead of adding a new one.', sc)
@@ -303,7 +306,7 @@ def build():
     from core.services import assignment_service
     tess_id, priya_id = access.by_chat(5002).id, access.by_chat(5004).id
     assignment_service.assign('job', _MJ.query.filter_by(job_ref='ACMV-001').one(), tess_id)
-    assignment_service.assign('job', _MJ.query.filter_by(job_ref='ELEC-001').one(), tess_id)
+    assignment_service.assign('job', _MJ.query.filter_by(job_ref='LAND-001').one(), tess_id)
     s.flush()
     sc = fresh(app_bot); sc.say(5002, '/myjobs'); sc.say(5004, '/myjobs')
     out['myjobs'] = demo('/myjobs', 'Master control assigns an item to Tess on the website; she is a Telegram-only end user, and it '

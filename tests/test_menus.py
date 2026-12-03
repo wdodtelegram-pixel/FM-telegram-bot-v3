@@ -36,7 +36,8 @@ def test_maintenance_leads_to_service_then_a_dashboard_or_each_trade(chat):
     out = chat.tap('m:maint:service')
     cbs = callbacks(out)
     assert 'm:svc:all' in cbs
-    assert {'m:svc:acmv', 'm:svc:lift', 'm:svc:electrical', 'm:svc:fire', 'm:svc:plumbing'} <= set(cbs)
+    assert {'m:svc:acmv', 'm:svc:lift', 'm:svc:landscaping'} <= set(cbs)
+    assert not {'m:svc:electrical', 'm:svc:fire', 'm:svc:plumbing'} & set(cbs)      # switched off: hidden
     assert 'm:maint' in cbs                                  # Back goes to Maintenance
     result = chat.tap('m:svc:acmv')
     assert 'ACMV' in result[1] and callbacks(result) == ['m:maint:service', 'm:home']

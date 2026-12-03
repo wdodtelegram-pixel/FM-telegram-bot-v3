@@ -1,5 +1,6 @@
 """JSON shapes for the website. Datetimes are ISO strings in the data's own (local, naive) time."""
 
+from core import config
 from core.fm import catalog
 
 
@@ -21,10 +22,12 @@ def scheduled(job):
     t = EquipmentType.query.get(job.equipment_type_id) if job.equipment_type_id else None
     return {
         'id': job.id, 'job_ref': job.job_ref, 'type': etype(t), 'category': job.category,
-        'description': job.description, 'location': job.location, 'status': job.status,
-        'maintenance_type': job.maintenance_type,
+        'description': job.description, 'location': job.location,
+        'frequency': job.frequency, 'zone': job.zone, 'building': job.building.name if job.building else None,
         'starts_at': iso(job.starts_at), 'ends_at': iso(job.ends_at),
-        'estimated_completion': iso(job.estimated_completion), 'next_job_date': iso(job.next_job_date),
+        'estimated_completion': iso(job.estimated_completion), 'due_date': iso(job.due_date),
+        'overdue': bool(not job.done and job.due_date and job.due_date < config.today()),
+        'done': bool(job.done), 'done_at': iso(job.done_at),
         'schedule_note': job.schedule_note, 'assignee': assignee(job.assignee),
     }
 

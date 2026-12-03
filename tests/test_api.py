@@ -101,11 +101,11 @@ def seed_store(session):
     now = config.now()
     session.add_all([
         MaintenanceJob(job_ref='API-1', category=t.name, equipment_type_id=t.id, description='Replace filters',
-                       location='Level 3', maintenance_type='Preventive', status='In Progress',
+                       location='Level 3',
                        starts_at=now - datetime.timedelta(hours=1), ends_at=now + datetime.timedelta(hours=3),
                        estimated_completion=now.date() - datetime.timedelta(days=2)),
         MaintenanceJob(job_ref='API-2', category=t.name, equipment_type_id=t.id, description='Other work',
-                       location='Roof', maintenance_type='Preventive', status='Completed',
+                       location='Roof', done=True,
                        starts_at=now + datetime.timedelta(days=30), ends_at=now + datetime.timedelta(days=30))])
     session.flush()
     actor = Actor(member_id=1, name='Pat', user_id=None)
@@ -126,7 +126,7 @@ def test_scheduled_filters_search_and_paging(client, master, session):
     h = auth(client)
     r = client.get('/api/scheduled?type=acmv&q=filters', headers=h).get_json()
     assert [i['job_ref'] for i in r['items']] == ['API-1'] and r['total'] == 1
-    assert client.get('/api/scheduled?status=Completed&type=acmv', headers=h).get_json()['items'][0]['job_ref'] == 'API-2'
+    assert client.get('/api/scheduled?show=done&type=acmv', headers=h).get_json()['items'][0]['job_ref'] == 'API-2'
     assert client.get('/api/scheduled?type=nope', headers=h).status_code == 400
     day = config.now().date().isoformat()
     assert 'API-1' in [i['job_ref'] for i in client.get(f'/api/scheduled?from={day}&to={day}', headers=h).get_json()['items']]

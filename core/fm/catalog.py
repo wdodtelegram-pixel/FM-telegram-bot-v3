@@ -35,23 +35,11 @@ CATEGORIES = {
         "blurb": "Lift and escalator servicing",
         "emoji": "🛗",
     },
-    "electrical": {
-        "name": "Electrical",
-        "excel": "Electrical",
-        "blurb": "Electrical maintenance",
-        "emoji": "⚡",
-    },
-    "fire": {
-        "name": "Fire Protection",
-        "excel": "Fire Protection",
-        "blurb": "Fire protection services",
-        "emoji": "🧯",
-    },
-    "plumbing": {
-        "name": "Plumbing & Sanitary",
-        "excel": "Plumbing & Sanitary",
-        "blurb": "Plumbing and sanitary services",
-        "emoji": "🚰",
+    "landscaping": {
+        "name": "Landscaping",
+        "excel": "Landscaping",
+        "blurb": "Landscaping maintenance by zone (1-4)",
+        "emoji": "🌳",
     },
 }
 
@@ -119,60 +107,42 @@ def resolve_category(value):
 
 
 # ---------------------------------------------------------------------------
-# Job status
+# Frequency (how often a preventive item recurs) and Landscaping zones
 # ---------------------------------------------------------------------------
-STATUS_YET_TO_START = "Yet to Start"
-STATUS_IN_PROGRESS = "In Progress"
-STATUS_COMPLETED = "Completed"
+FREQUENCIES = ["Weekly", "Fortnightly", "Monthly", "Quarterly", "Half-yearly", "Yearly"]
 
-JOB_STATUSES = [STATUS_YET_TO_START, STATUS_IN_PROGRESS, STATUS_COMPLETED]
+# Days between occurrences, used to work out the next date.
+FREQUENCY_DAYS = {"Weekly": 7, "Fortnightly": 14, "Monthly": 30, "Quarterly": 91,
+                  "Half-yearly": 182, "Yearly": 365}
 
-# Icons let a user skim a long dashboard and see instantly what is outstanding.
-STATUS_ICONS = {
-    "yet to start": "⚪",
-    "in progress": "🟡",
-    "completed": "🟢",
+_FREQUENCY_CANONICAL = {
+    "weekly": "Weekly", "week": "Weekly", "every week": "Weekly", "1w": "Weekly",
+    "fortnightly": "Fortnightly", "fortnight": "Fortnightly", "biweekly": "Fortnightly",
+    "bi-weekly": "Fortnightly", "every 2 weeks": "Fortnightly", "2w": "Fortnightly",
+    "monthly": "Monthly", "month": "Monthly", "every month": "Monthly", "1m": "Monthly",
+    "quarterly": "Quarterly", "quarter": "Quarterly", "every 3 months": "Quarterly", "3m": "Quarterly",
+    "half-yearly": "Half-yearly", "half yearly": "Half-yearly", "halfyearly": "Half-yearly",
+    "biannual": "Half-yearly", "semi-annual": "Half-yearly", "semiannual": "Half-yearly",
+    "every 6 months": "Half-yearly", "6m": "Half-yearly",
+    "yearly": "Yearly", "annual": "Yearly", "annually": "Yearly", "every year": "Yearly", "1y": "Yearly",
 }
 
-# Staff typing into a spreadsheet are inconsistent; normalise whatever they
-# wrote onto the three values the database accepts.
-STATUS_CANONICAL = {
-    "yet to start": STATUS_YET_TO_START,
-    "not started": STATUS_YET_TO_START,
-    "in progress": STATUS_IN_PROGRESS,
-    "ongoing": STATUS_IN_PROGRESS,
-    "completed": STATUS_COMPLETED,
-    "complete": STATUS_COMPLETED,
-    "done": STATUS_COMPLETED,
-}
-
-# ---------------------------------------------------------------------------
-# Maintenance type
-# ---------------------------------------------------------------------------
-TYPE_PREVENTIVE = "Preventive"
-TYPE_CORRECTIVE = "Corrective"
-
-MAINTENANCE_TYPES = [TYPE_PREVENTIVE, TYPE_CORRECTIVE]
-
-TYPE_CANONICAL = {
-    "preventive": TYPE_PREVENTIVE,
-    "preventative": TYPE_PREVENTIVE,
-    "pm": TYPE_PREVENTIVE,
-    "corrective": TYPE_CORRECTIVE,
-    "cm": TYPE_CORRECTIVE,
-}
+# Landscaping is organised in four zones (a zonal map defines them).
+ZONES = (1, 2, 3, 4)
+ZONE_CATEGORY_KEY = "landscaping"
 
 
-def canonical_status(value, default=STATUS_YET_TO_START):
-    """Normalise a status written by a human. Unknown text falls back to `default`."""
-    return STATUS_CANONICAL.get((value or "").strip().lower(), default)
+def canonical_frequency(value, default=None):
+    """Normalise a frequency written by a human. Unknown text gives `default` (None)."""
+    return _FREQUENCY_CANONICAL.get((value or "").strip().lower(), default)
 
 
-def canonical_type(value, default=TYPE_PREVENTIVE):
-    """Normalise a maintenance type written by a human."""
-    return TYPE_CANONICAL.get((value or "").strip().lower(), default)
-
-
-def status_icon(status):
-    """Emoji for a status, with a neutral marker for anything unrecognised."""
-    return STATUS_ICONS.get((status or "").strip().lower(), "⚫")
+def parse_zone(value):
+    """1-4 from 'Zone 2', '2', 'Z2'; None for blank. Raises ValueError for anything else."""
+    text = (str(value) if value is not None else "").strip().lower()
+    if not text:
+        return None
+    digits = text.replace("zone", "").replace("z", "").strip()
+    if digits.isdigit() and int(digits) in ZONES:
+        return int(digits)
+    raise ValueError(f'unknown zone "{value}" (use 1, 2, 3 or 4)')

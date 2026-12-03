@@ -8,9 +8,12 @@ There is deliberately no JSON-schema layer yet; `_clean_row` is the one place
 to add it later.
 
 Columns (case-insensitive; the aliases in COLUMN_ALIASES are accepted):
-  job_ref, category (equipment type name or key), description, location,
-  maintenance_type, status, starts_at, ends_at, estimated_completion,
-  next_job_date, schedule_note
+  job_ref, category (equipment type name or key), description, location, building,
+  frequency (Weekly, Fortnightly, Monthly, Quarterly, Half-yearly, Yearly), zone (1-4,
+  required for Landscaping), starts_at, ends_at, estimated_completion (the due date),
+  schedule_note, done
+Old files that still have maintenance_type, status or next_job_date import fine: those
+columns are ignored, except that a status of Completed marks the item done.
 Rows with an existing job_ref update that job; the rest are created.
 """
 
@@ -21,23 +24,27 @@ import os
 import re
 from dataclasses import dataclass, field
 
+from sqlalchemy import func
+
 from core.db import db
 from core.equipment import get_by_key_or_name
 from core.fm import catalog
 from core.fm.date_utils import week_string_to_date
-from core.models import MaintenanceJob
+from core.models import Building, MaintenanceJob
 
 COLUMN_ALIASES = {
     'job_ref': ('job_ref', 'ref', 'job ref', 'job id', 'id', 'reference'),
     'category': ('category', 'equipment type', 'equipment_type', 'type of equipment', 'equipment', 'trade'),
     'description': ('description', 'job', 'task', 'details', 'job description'),
     'location': ('location', 'area', 'place'),
-    'maintenance_type': ('maintenance_type', 'maintenance type', 'pm/cm', 'type'),
-    'status': ('status',),
+    'building': ('building', 'block', 'site'),
+    'frequency': ('frequency', 'freq', 'interval'),
+    'zone': ('zone', 'landscaping zone'),
+    'done': ('done', 'completed'),
+    'legacy_status': ('status',),
     'starts_at': ('starts_at', 'start', 'start date', 'start date/time', 'from', 'date/time', 'date'),
     'ends_at': ('ends_at', 'end', 'end date', 'end date/time', 'to'),
     'estimated_completion': ('estimated_completion', 'estimated completion', 'due', 'due date'),
-    'next_job_date': ('next_job_date', 'next job date', 'next job', 'next service', 'next date'),
     'schedule_note': ('schedule_note', 'note', 'notes', 'remarks'),
 }
 REQUIRED = ('category', 'description', 'location')
@@ -149,6 +156,23 @@ def import_csv(source, dry_run=False):
     return result
 
 
+def _truthy(value):
+    return (value or '').strip().lower() in ('1', 'true', 'yes', 'y', 'x', 'done', 'ticked')
+
+
+def get_or_create_building(name):
+    """The building with this name (case-insensitive), created if it is new. None for blank."""
+    name = (name or '').strip()
+    if not name:
+        return None
+    b = Building.query.filter(func.lower(Building.name) == name.lower()).first()
+    if b is None:
+        b = Building(name=name, address='')
+        db.session.add(b)
+        db.session.flush()
+    return b
+
+
 def _apply_row(row):
     """Create or update one job. Raises ValueError with a human reason on a bad row."""
     etype = get_by_key_or_name(row['category'])
@@ -169,15 +193,21 @@ def _apply_row(row):
         raise ValueError('end is before start')
 
     due = week_string_to_date(row.get('estimated_completion')) if row.get('estimated_completion') else None
-    nxt = week_string_to_date(row.get('next_job_date')) if row.get('next_job_date') else None
     note = row.get('schedule_note') or None
     # Free text where a date was expected ("TBC") is kept, never discarded.
-    for label in ('estimated_completion', 'next_job_date'):
-        if row.get(label) and (due if label == 'estimated_completion' else nxt) is None and not note:
-            note = row[label]
+    if row.get('estimated_completion') and due is None and not note:
+        note = row['estimated_completion']
 
-    mtype = catalog.canonical_type(row.get('maintenance_type'))
-    status = catalog.canonical_status(row.get('status'))
+    frequency = None
+    if row.get('frequency'):
+        frequency = catalog.canonical_frequency(row['frequency'])
+        if frequency is None:
+            raise ValueError(f'unknown frequency "{row["frequency"]}" (use {", ".join(catalog.FREQUENCIES)})')
+    zone = catalog.parse_zone(row.get('zone'))
+    if etype.key == catalog.ZONE_CATEGORY_KEY and zone is None:
+        raise ValueError('Landscaping items need a zone (1, 2, 3 or 4)')
+    building = get_or_create_building(row.get('building'))
+    done = _truthy(row.get('done')) or (row.get('legacy_status') or '').strip().lower() in ('completed', 'complete', 'done')
 
     ref = row.get('job_ref') or _next_ref(etype.key)
     job = MaintenanceJob.query.filter_by(job_ref=ref).first()
@@ -190,12 +220,14 @@ def _apply_row(row):
     job.equipment_type_id = etype.id
     job.description = row['description']
     job.location = row['location']
-    job.maintenance_type = mtype
-    job.status = status
     job.starts_at = starts
     job.ends_at = ends
     job.estimated_completion = due or (ends.date() if ends else None)
-    job.next_job_date = nxt
+    job.frequency = frequency
+    job.zone = zone
+    job.building_id = building.id if building else None
+    if done != bool(job.done):
+        job.done, job.done_at = done, (datetime.datetime.utcnow() if done else None)
     job.schedule_note = note
     db.session.flush()
     return created

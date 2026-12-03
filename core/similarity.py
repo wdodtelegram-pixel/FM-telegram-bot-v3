@@ -73,7 +73,7 @@ def _job_window(job):
         start = job.starts_at or job.ends_at
         end = job.ends_at or job.starts_at
         return start, end
-    day = job.next_job_date or job.estimated_completion
+    day = job.due_date
     if day:
         start = datetime.datetime.combine(day, datetime.time())
         return start, start + datetime.timedelta(hours=23, minutes=59)
