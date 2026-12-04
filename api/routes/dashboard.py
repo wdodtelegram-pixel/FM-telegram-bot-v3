@@ -7,7 +7,7 @@ from api import auth as authn
 from core import config
 from core.db import db
 from core.fm import catalog
-from core.models import BotMember, Defect, EquipmentType, MaintenanceJob, MajorMaintenance
+from core.models import BotMember, Defect, EquipmentType, MaintenanceJob, MajorMaintenance, ScheduleProposal
 from core.services import major_service
 
 bp = Blueprint('dashboard', __name__)
@@ -55,6 +55,7 @@ def dashboard():
             'overdue': MaintenanceJob.query.filter(open_jobs, MaintenanceJob.due_expr() < today).count(),
             'by_type': by_type,
         },
+        'proposals': {'pending': ScheduleProposal.query.filter_by(state='pending').count()},
         'major': {
             'ongoing': MajorMaintenance.query.filter(major_service.phase_filter('ongoing', today)).count(),
             'upcoming': MajorMaintenance.query.filter(major_service.phase_filter('upcoming', today)).count(),

@@ -17,7 +17,7 @@ API created them, the bot must never try to).
 import datetime
 
 from sqlalchemy import (
-    BigInteger, Boolean, Column, Date, DateTime, Enum, ForeignKey, Integer,
+    BigInteger, Boolean, Column, Date, DateTime, Enum, ForeignKey, Integer, JSON,
     String, Text, UniqueConstraint, cast, func, text,
 )
 from sqlalchemy.orm import relationship
@@ -201,6 +201,60 @@ class MajorMaintenance(Base):
         if self.ends_at is not None and self.ends_at.date() < today:
             return 'finished'
         return 'ongoing'
+
+
+class BuildingAlias(Base):
+    """Another name for a building (as it appears on the operations calendar), used to match events to buildings."""
+    __tablename__ = 'building_aliases'
+    id = Column(Integer, primary_key=True)
+    building_id = Column(Integer, ForeignKey('buildings.id', ondelete='CASCADE'), nullable=False)
+    alias = Column(String, nullable=False)
+
+    building = relationship('Building', backref='aliases')
+
+
+class OperationalEvent(Base):
+    """
+    Something WDOD itself is doing (an event, a closure, a busy period). Maintenance is checked against
+    these: an overlap in the same building (or a site-wide event) is a clash. Filled from a CSV, typed in,
+    or (PR 5) read from the operations Google Calendar.
+    """
+    __tablename__ = 'operational_events'
+    __table_args__ = (UniqueConstraint('source', 'external_id', name='uq_operational_event_external'),)
+    id = Column(Integer, primary_key=True)
+    source = Column(String(16), default='manual', nullable=False)       # manual | csv | google
+    external_id = Column(String, nullable=True)
+    title = Column(String, nullable=False)
+    starts_at = Column(DateTime, nullable=False)
+    ends_at = Column(DateTime, nullable=False)
+    location_text = Column(String, nullable=True)
+    building_id = Column(Integer, ForeignKey('buildings.id'), nullable=True)     # None = site-wide
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow,
+                        nullable=False)
+
+    building = relationship('Building')
+
+
+class ScheduleProposal(Base):
+    """A recommended new date for a maintenance item, waiting for WDOD to accept or reject it."""
+    __tablename__ = 'schedule_proposals'
+    id = Column(Integer, primary_key=True)
+    job_id = Column(Integer, ForeignKey('maintenance_jobs.id', ondelete='CASCADE'), nullable=False)
+    current_start = Column(DateTime, nullable=True)
+    current_end = Column(DateTime, nullable=True)
+    alternatives = Column(JSON, nullable=False, default=list)      # [{"start": iso, "end": iso}, ...] up to 3
+    clashes = Column(JSON, nullable=False, default=list)           # what the current dates clash with
+    state = Column(String(16), default='pending', nullable=False)  # pending | accepted | rejected | superseded
+    created_by_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
+    decided_by_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    chosen_start = Column(DateTime, nullable=True)
+    chosen_end = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+    job = relationship('MaintenanceJob')
 
 
 # ---------------------------------------------------------------------------

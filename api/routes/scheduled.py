@@ -9,8 +9,8 @@ from api.app import ApiError
 from api.paging import paginate
 from core import config, importer
 from core.db import db
-from core.services import assignment_service, edit_service
-from core.models import Building, Defect, EquipmentType, MaintenanceJob
+from core.services import assignment_service, edit_service, schedule_service
+from core.models import Defect, EquipmentType, MaintenanceJob
 from core.when import parse_range
 
 bp = Blueprint('scheduled', __name__)
@@ -53,7 +53,12 @@ def list_scheduled():
     q = q.order_by(func.coalesce(MaintenanceJob.starts_at, MaintenanceJob.ends_at).asc().nullslast(),
                    MaintenanceJob.job_ref.asc())
     page = paginate(q)
-    return jsonify({'items': [ser.scheduled(j) for j in page.pop('rows')], **page})
+    items = []
+    for j in page.pop('rows'):
+        row = ser.scheduled(j)
+        row['clash_count'] = 0 if j.done else len(schedule_service.clashes_for(j)['clashes'])
+        items.append(row)
+    return jsonify({'items': items, **page})
 
 
 @bp.get('/scheduled/<int:job_id>')
@@ -134,8 +139,3 @@ def assignees():
     """Who an item can be assigned to: every approved member."""
     return jsonify({'items': assignment_service.assignable_members()})
 
-
-@bp.get('/buildings')
-@authn.require_master
-def buildings():
-    return jsonify({'items': [{'id': b.id, 'name': b.name} for b in Building.query.order_by(Building.name)]})

@@ -100,6 +100,10 @@ def _apply_job(job, data, creating, by_member_id=None):
             job.done_at = datetime.datetime.utcnow() if done else None
             job.done_by_member_id = by_member_id if done else None
 
+    if job.id and any(k in data for k in ('starts_at', 'ends_at', 'estimated_completion', 'done', 'building')):
+        from core.services import schedule_service        # pending proposals were made for the old dates
+        schedule_service.supersede_pending(job.id)
+
     etype = EquipmentType.query.get(job.equipment_type_id) if job.equipment_type_id else None
     if etype is not None and etype.key == catalog.ZONE_CATEGORY_KEY and not job.zone:
         raise EditError('Landscaping items need a zone (1, 2, 3 or 4).')

@@ -172,3 +172,29 @@ def test_0012_adds_major_maintenance_with_no_budget_or_status_and_reverses(scrat
     assert alembic(scratch_db, 'downgrade', '0011').returncode == 0
     assert 'major_maintenance' not in inspect(create_engine(scratch_db)).get_table_names()
     assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
+
+
+def test_0013_adds_operations_aliases_and_proposals_and_reverses(scratch_db):
+    assert alembic(scratch_db, 'upgrade', '0012').returncode == 0
+    eng = create_engine(scratch_db)
+    before = set(inspect(eng).get_table_names())
+    assert not before & {'operational_events', 'building_aliases', 'schedule_proposals'}
+    r = alembic(scratch_db, 'upgrade', 'head')
+    assert r.returncode == 0, r.stderr
+    insp = inspect(create_engine(scratch_db))
+    assert {'operational_events', 'building_aliases', 'schedule_proposals'} <= set(insp.get_table_names())
+    ev = {c['name']: c for c in insp.get_columns('operational_events')}
+    assert {'source', 'external_id', 'title', 'starts_at', 'ends_at', 'location_text', 'building_id', 'notes'} <= set(ev)
+    assert ev['building_id']['nullable'] is True and ev['ends_at']['nullable'] is False
+    with create_engine(scratch_db).begin() as c:                      # the alias index is case-insensitive
+        c.execute(text("INSERT INTO buildings (name, address) VALUES ('B', 'a')"))
+        bid = c.execute(text("SELECT id FROM buildings")).scalar()
+        c.execute(text("INSERT INTO building_aliases (building_id, alias) VALUES (:b, 'Tower A')"), {'b': bid})
+    import pytest as _pytest
+    from sqlalchemy.exc import IntegrityError
+    with _pytest.raises(IntegrityError):
+        with create_engine(scratch_db).begin() as c:
+            c.execute(text("INSERT INTO building_aliases (building_id, alias) VALUES (:b, 'tower a')"), {'b': bid})
+    assert alembic(scratch_db, 'downgrade', '0012').returncode == 0
+    assert not set(inspect(create_engine(scratch_db)).get_table_names()) & {'operational_events', 'building_aliases', 'schedule_proposals'}
+    assert alembic(scratch_db, 'upgrade', 'head').returncode == 0

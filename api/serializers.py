@@ -32,6 +32,23 @@ def scheduled(job):
     }
 
 
+def ops_event(e):
+    return {'id': e.id, 'source': e.source, 'title': e.title, 'starts_at': iso(e.starts_at), 'ends_at': iso(e.ends_at),
+            'location': e.location_text, 'building': e.building.name if e.building else None,
+            'site_wide': e.building_id is None, 'notes': e.notes}
+
+
+def proposal(p):
+    job = p.job
+    return {'id': p.id, 'state': p.state, 'created_at': iso(p.created_at), 'decided_at': iso(p.decided_at),
+            'current_start': iso(p.current_start), 'current_end': iso(p.current_end),
+            'alternatives': p.alternatives, 'clashes': p.clashes,
+            'chosen_start': iso(p.chosen_start), 'chosen_end': iso(p.chosen_end),
+            'job': {'id': job.id, 'job_ref': job.job_ref, 'description': job.description, 'location': job.location,
+                    'building': job.building.name if job.building else None, 'category': job.category,
+                    'zone': job.zone, 'frequency': job.frequency}}
+
+
 def major(project):
     return {
         'id': project.id, 'ref': project.ref, 'title': project.title, 'scope': project.scope,

@@ -6,6 +6,9 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Scheduled from "./pages/Scheduled";
 import Major from "./pages/Major";
+import Review from "./pages/Review";
+import Operations from "./pages/Operations";
+import Buildings from "./pages/Buildings";
 import Defects from "./pages/Defects";
 import Access from "./pages/Access";
 import EquipmentTypes from "./pages/EquipmentTypes";
@@ -37,7 +40,10 @@ export default function App() {
             <Route element={<Layout user={user} onLogout={logout} />}>
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/scheduled" element={<Scheduled />} />
+              <Route path="/review" element={<Review />} />
               <Route path="/major" element={<Major />} />
+              <Route path="/operations" element={<Operations />} />
+              <Route path="/buildings" element={<Buildings />} />
               <Route path="/defects" element={<Defects />} />
               <Route path="/access" element={<Access />} />
               <Route path="/equipment" element={<EquipmentTypes />} />
