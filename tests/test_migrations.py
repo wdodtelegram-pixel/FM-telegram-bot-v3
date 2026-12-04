@@ -198,3 +198,20 @@ def test_0013_adds_operations_aliases_and_proposals_and_reverses(scratch_db):
     assert alembic(scratch_db, 'downgrade', '0012').returncode == 0
     assert not set(inspect(create_engine(scratch_db)).get_table_names()) & {'operational_events', 'building_aliases', 'schedule_proposals'}
     assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
+
+
+def test_0014_adds_google_columns_and_tables_and_reverses(scratch_db):
+    assert alembic(scratch_db, 'upgrade', '0013').returncode == 0
+    insp = inspect(create_engine(scratch_db))
+    assert not {'calendar_sync_status', 'app_settings'} & set(insp.get_table_names())
+    r = alembic(scratch_db, 'upgrade', 'head')
+    assert r.returncode == 0, r.stderr
+    insp = inspect(create_engine(scratch_db))
+    assert {'calendar_sync_status', 'app_settings'} <= set(insp.get_table_names())
+    for table in ('maintenance_jobs', 'major_maintenance'):
+        assert {'google_event_id', 'gcal_hash'} <= {c['name'] for c in insp.get_columns(table)}
+    assert alembic(scratch_db, 'downgrade', '0013').returncode == 0
+    insp = inspect(create_engine(scratch_db))
+    assert not {'calendar_sync_status', 'app_settings'} & set(insp.get_table_names())
+    assert 'google_event_id' not in {c['name'] for c in insp.get_columns('maintenance_jobs')}
+    assert alembic(scratch_db, 'upgrade', 'head').returncode == 0

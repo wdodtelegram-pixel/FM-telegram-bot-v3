@@ -83,6 +83,14 @@ services:
       TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:?TELEGRAM_BOT_TOKEN is missing - run Start-Mac.command or Start-Windows.bat, or copy .env.example to .env}"
       TZ: ${TZ:-UTC}
       WEBSITE_URL: http://localhost:${WEB_PORT:-3000}
+      # Google Calendar is optional: leave these empty and everything else still works.
+      GOOGLE_SERVICE_ACCOUNT_FILE: ${GOOGLE_SERVICE_ACCOUNT_FILE:-}
+      GOOGLE_MAINTENANCE_CALENDAR_ID: ${GOOGLE_MAINTENANCE_CALENDAR_ID:-}
+      GOOGLE_OPERATIONS_CALENDAR_ID: ${GOOGLE_OPERATIONS_CALENDAR_ID:-}
+      GOOGLE_SYNC_MINUTES: ${GOOGLE_SYNC_MINUTES:-5}
+    volumes:
+      # The service-account key lives in ./secrets (git-ignored), read-only inside the bot. Compose creates the folder if it is missing.
+      - ./secrets:/secrets:ro
     depends_on:
       migrate:
         condition: service_completed_successfully

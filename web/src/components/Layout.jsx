@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { Building2, CalendarClock, CalendarDays, ClipboardCheck, Gauge, HardHat, LogOut, ShieldCheck, TriangleAlert, Wrench } from "lucide-react";
+import { Building2, CalendarClock, CalendarDays, CalendarSync, ClipboardCheck, Gauge, HardHat, LogOut, ShieldCheck, TriangleAlert, Wrench } from "lucide-react";
 import { Button } from "./ui";
 import { useApi } from "../hooks";
 
@@ -13,6 +13,7 @@ const items = [
   { to: "/defects", label: "Defect reports", icon: TriangleAlert },
   { to: "/access", label: "Access", icon: ShieldCheck, badge: "access" },
   { to: "/buildings", label: "Buildings", icon: Building2 },
+  { to: "/google-calendar", label: "Google Calendar", icon: CalendarSync },
   { to: "/equipment", label: "Equipment types", icon: Wrench },
 ];
 

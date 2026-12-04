@@ -8,7 +8,7 @@ from api.paging import paginate
 from core import config
 from core.db import db
 from core.models import MaintenanceJob, ScheduleProposal
-from core.services import schedule_service
+from core.services import calendar_sync, schedule_service
 from core.services.edit_service import EditError
 
 bp = Blueprint('proposals', __name__)
@@ -18,6 +18,7 @@ def _save(fn, *args, **kwargs):
     try:
         out = fn(*args, **kwargs)
         db.session.commit()
+        calendar_sync.request_sync()
         return out
     except EditError as exc:
         db.session.rollback()

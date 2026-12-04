@@ -88,7 +88,8 @@ Contents: [First sign-in](#first-sign-in-creating-the-admin-account) · [Capabil
 | 8b | **Edit, add and delete from the website**: every field of a scheduled item or event, and of a defect report (status, priority, type, location, equipment, time), plus *New item* | website | master control |
 | 8d | **Upcoming overview in Telegram**: every not-done maintenance item in one list (Maintenance > Upcoming, or `/upcoming`), overdue first, with a **sort by date** button (soonest / latest / by trade), filter chips (all, overdue, this week, this month) and paging | Telegram | members |
 | 8c | **Major maintenance**: a separate tab and table for overhauls, replacements and refurbishments (project name, scope, contractor, building, start and end, assigned person). **No budget, no status**: the dates decide the phase (upcoming, ongoing, finished). Add, edit, delete, assign and **import from CSV** on the website; members see a read-only list in Telegram (`/major`). Kept out of the routine dashboard, overdue list and calendar | website; Telegram `/major` | master control edits; members view |
-| 8e | **Clash detection and recommended dates**: maintenance is checked against WDOD's **operations calendar** (a clash = overlapping times **in the same building**; an event with no matching building is site-wide). The website recommends the next free dates, WDOD **reviews and accepts** them (the slot is re-checked on acceptance), and nothing changes on an item until then. Operations events come from a CSV or are typed in; Google Calendar is read in a later release | website | master control |
+| 8e | **Clash detection and recommended dates**: maintenance is checked against WDOD's **operations calendar** (a clash = overlapping times **in the same building**; an event with no matching building is site-wide). The website recommends the next free dates, WDOD **reviews and accepts** them (the slot is re-checked on acceptance), and nothing changes on an item until then. Operations events come from a CSV, are typed in, or are **read from a Google Calendar** (see below) | website | master control |
+| 8f | **Google Calendar sync**: maintenance and major projects are pushed to a Google calendar automatically (Done items stay, marked `[DONE]`), WDOD's operations calendar is read for clash checks, and a read-only `.ics` link lets any calendar app subscribe. Optional: nothing else needs it | website → Google | master control |
 | 9 | Guided flows with Back / Cancel on every step, a 30-minute timeout, typed dates ("25 Nov 14:30") | Telegram | members |
 
 **Two tiers.** *End user*: Telegram only. *Master control*: Telegram **and** the website, and the people who approve requests.
@@ -233,7 +234,7 @@ decision to WDOD.
 
 1. **Maintenance** is on the *Scheduled & events* page (import `samples/sample_schedule.csv` or add items). Give each item a **building**.
 2. **Operations events** (what WDOD itself is doing) go on the *Operations calendar* page: import `samples/sample_operations_calendar.csv`
-   or add events. Google Calendar is read in a later release and fills the same list.
+   or add events. Google Calendar (see below) fills the same list.
 3. **Buildings** page: an event's *location* is matched to a building by name or **alias** (add the names exactly as they appear on the
    operations calendar, e.g. `Tower B` for Block 2). Matching uses whole words, so `Block 10` never matches `Block 1`. An event that matches
    no building is **site-wide** and clashes with every item. Changing names or aliases re-matches existing events immediately.
@@ -255,6 +256,66 @@ A worked example, produced by the real engine, is under *Scheduling: clashes and
 `.env` (`WORK_DAYS`, `WORK_START`, `WORK_END`, `DEFAULT_DURATION_HOURS`); the Review page says so while they are unset. Items longer than a working
 day (for example a 2-day job) keep their start time and duration. Recommendations are hourly, not minute-by-minute.
 
+## Google Calendar
+
+Optional, and switched off until you add a key. Three things happen once it is on, all by the bot (the website never talks to Google):
+
+1. **Push (maintenance → Google).** Every scheduled item and major project is written to one Google calendar, the **maintenance calendar**. Titles look
+   like `[ACMV] Check belts`, `[DONE] [ACMV] Check belts` once ticked Done, and `[MAJOR] Chiller replacement`; the location is the building, place and
+   zone; the description holds the ref, frequency and assignee. It is **one way**: anything you edit inside Google is overwritten on the next sync.
+   Done items stay for a year; not-done items that are overdue are pushed only if their date was in the last 30 days; nothing more than about 13 months
+   ahead. Switched-off trades and deleted items disappear from the calendar.
+2. **Read (Google → clash checks).** WDOD's **operations calendar** is read (from yesterday to 180 days ahead, recurring events expanded) into the
+   *Operations calendar* page, so clash detection uses live data. The app **never writes** to it. Events whose location matches a building (name or alias)
+   clash only with that building; the rest are site-wide. Events you typed in or imported are never touched.
+3. **Subscribe link (`.ics`).** The *Google Calendar* page shows a link any calendar app can subscribe to (Google: *Other calendars → From URL*). It
+   shows the same events, read-only. Apps cannot log in, so the link carries a long secret key: **treat it like a password**. If it leaks, press
+   *Generate a new link*; the old one stops working at once. Google refreshes subscribed links only every few hours up to a day, so the push is the fast path.
+
+It syncs every 5 minutes (`GOOGLE_SYNC_MINUTES`), and straight away when you save an item, accept a proposal or press **Sync now** (the bot notices within
+about 30 seconds). At most 50 changes are written per cycle; the rest follow on the next one. Failures are retried and shown on the page.
+
+### Setting it up (about 15 minutes, once)
+
+You need a Google account that can create a Google Cloud project, and edit access to the two calendars.
+
+1. Open <https://console.cloud.google.com/>, create a **project** (any name), then *APIs & Services → Library*, search **Google Calendar API**, **Enable**.
+2. *APIs & Services → Credentials → Create credentials → Service account*. Name it (for example `fm-control`), skip the optional steps, **Done**.
+3. Open the new service account → *Keys → Add key → Create new key → JSON*. A file downloads. **Keep it private: it is the app's password for Google.**
+   Copy its `client_email` (looks like `fm-control@your-project.iam.gserviceaccount.com`).
+4. Put the file at `secrets/google-service-account.json` next to `docker-compose.yml` (create the `secrets` folder). The folder is git-ignored and
+   excluded from the images: **never commit it, email it or upload it to the website.**
+5. In Google Calendar create a new calendar called *FM maintenance*. *Settings and sharing → Share with specific people* → add the service account's
+   email with **Make changes to events**. Under *Integrate calendar* copy the **Calendar ID**.
+6. Open WDOD's operations calendar → *Settings and sharing → Share with specific people* → add the same email with **See all event details**.
+   Copy that calendar's **Calendar ID** too. (The two must be different calendars.)
+7. In `.env` set:
+   ```
+   GOOGLE_SERVICE_ACCOUNT_FILE=/secrets/google-service-account.json
+   GOOGLE_MAINTENANCE_CALENDAR_ID=<the FM maintenance calendar ID>
+   GOOGLE_OPERATIONS_CALENDAR_ID=<the operations calendar ID>
+   ```
+   then restart (run the Start script again, or `docker compose up -d`).
+8. Open the website → **Google Calendar**. It should say *Connected* within a minute and show the service-account email and the counts.
+
+### Live test checklist (I could not run this against real Google: please do)
+
+- [ ] The page shows **Connected**, your service-account email and both calendar IDs; no red error box.
+- [ ] Press **Sync now**: within about 30 seconds *Last sync* updates and *created* matches the number of items in the next year plus the last 30 days.
+- [ ] Open the maintenance calendar in Google: events are there with the right dates, times, location and `[Trade]` titles; a major project shows as `[MAJOR]`.
+- [ ] Change an item's date on the website: the Google event moves within a minute; nothing is duplicated.
+- [ ] Tick an item **Done**: its title gains `[DONE]`. Untick it: the prefix goes.
+- [ ] Delete an item: its event disappears.
+- [ ] Edit an event inside Google, then press **Sync now**: your edit is overwritten (one way, as designed).
+- [ ] Add an event on the operations calendar with a building name in its location: after a sync it appears under *Operations calendar* with the building, and a maintenance item at the same time in that building shows a clash.
+- [ ] Delete that operations event: it disappears from the website after the next sync.
+- [ ] Subscribe the `.ics` link in a calendar app; then press *Generate a new link* and confirm the old link now returns an error.
+- [ ] Take away the share on the maintenance calendar: the page shows a clear red error and recovers after you share it again.
+
+Limits, stated plainly: only tested here against a simulated Google, never the real one; Google's API quota applies (50 writes per cycle at most); the
+subscribed `.ics` link lags in Google; a recurring maintenance item is one event for its next date, not a Google recurrence series; all-day operations
+events block the whole day.
+
 ## The website
 
 Master control only (Vite · React · Tailwind, the BMS design tokens and conventions).
@@ -266,6 +327,7 @@ Master control only (Vite · React · Tailwind, the BMS design tokens and conven
 | Major maintenance | list with phase badges (ongoing / upcoming / finished); filter by phase, building, search; **New project**, **Edit** (all fields, assignee), **delete**, **CSV import** with *check first*. The dashboard has a Major maintenance card |
 | Review dates | recommended dates waiting for WDOD: current dates, clashes, three recommended slots (or your own), **Accept** / **Reject**; bulk *Recommend dates*; a count in the nav |
 | Operations calendar | WDOD's own events: list, add, edit, delete, **CSV import** (check first), matched to buildings; site-wide badge |
+| Google Calendar | connection status, last sync and counts, **Sync now**, the read-only `.ics` link with **Copy** and **Generate a new link**, and the setup steps |
 | Buildings | names and **aliases** used to match operations events to buildings |
 | Defect reports | filter by kind/type/status; detail with matched scheduled item, reports added to it, history; **Edit** (title, description, status, priority, type, location, equipment, time), **assign**, **delete** (soft: the row stays in the database). Status changes are added to the history |
 | Access | pending requests (Approve / Approve as master / Deny), tier, link a web account, revoke, reconsider |

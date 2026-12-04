@@ -153,6 +153,35 @@ async def post_init(application: Application):
 
 
 CATALOG_REFRESH_SECONDS = 60
+CALENDAR_POLL_SECONDS = 30
+
+
+async def calendar_poll(context):
+    """
+    Google Calendar sync (core/services/calendar_sync.py). Every 30 seconds: note whether it is configured,
+    and run a sync when one was requested ("Sync now", an edit on the website) or the interval has passed.
+    Does nothing, and costs nothing, when no Google credentials are set.
+    """
+    from core import gcal
+    from core.services import calendar_sync
+    try:
+        conf = gcal.configuration()
+        await bot_db.run_db(calendar_sync.record_configuration, conf)
+        if not conf['ready']:
+            return
+        clients = context.application.bot_data.get('gcal_clients')     # built once: the token is reused
+        if clients is None:
+            clients = gcal.from_env()
+            if clients is None:
+                return
+            context.application.bot_data['gcal_clients'] = clients
+        if await bot_db.run_db(calendar_sync.should_run):
+            status = await bot_db.run_db(calendar_sync.run_sync, *clients)
+            logger.info("Google Calendar sync: %s created, %s updated, %s deleted, %s failed, %s pending; %s operations events read%s",
+                        status['created'], status['updated'], status['deleted'], status['failed'], status['pending'],
+                        status['operations_read'], f"; error: {status['last_error']}" if status['last_error'] else '')
+    except Exception:
+        logger.exception("Google Calendar sync crashed")
 
 
 async def refresh_catalog(context):
@@ -226,6 +255,7 @@ def build_application(token, bot=None):
             notifications.poll_access, interval=notifications.POLL_SECONDS, first=15)
         application.job_queue.run_repeating(
             refresh_catalog, interval=CATALOG_REFRESH_SECONDS, first=CATALOG_REFRESH_SECONDS)
+        application.job_queue.run_repeating(calendar_poll, interval=CALENDAR_POLL_SECONDS, first=20)
     else:
         logger.warning("JobQueue unavailable (install python-telegram-bot[job-queue]); "
                        "assignment alerts are disabled.")

@@ -141,6 +141,9 @@ class MaintenanceJob(Base):
     done = Column(Boolean, default=False, nullable=False, server_default=text('false'))
     done_at = Column(DateTime, nullable=True)
     done_by_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
+    # Google Calendar sync: the event this item became, and a hash of it as last pushed.
+    google_event_id = Column(String, nullable=True)
+    gcal_hash = Column(String(64), nullable=True)
     assigned_technician_id = Column(Integer, ForeignKey('users.id'), nullable=True)
     assigned_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
     # The merged scheduled store (scheduled maintenance + events). A scheduled
@@ -186,6 +189,8 @@ class MajorMaintenance(Base):
     ends_at = Column(DateTime, nullable=True)
     notes = Column(Text, nullable=True)
     assigned_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
+    google_event_id = Column(String, nullable=True)
+    gcal_hash = Column(String(64), nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow,
                         nullable=False)
@@ -255,6 +260,34 @@ class ScheduleProposal(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
     job = relationship('MaintenanceJob')
+
+
+class CalendarSyncStatus(Base):
+    """One row: how the Google Calendar sync is doing. Written by the bot, read by the website."""
+    __tablename__ = 'calendar_sync_status'
+    id = Column(Integer, primary_key=True)
+    configured = Column(Boolean, default=False, nullable=False)        # the bot found its credentials and calendar ids
+    account_email = Column(String, nullable=True)                      # the service account to share the calendars with
+    maintenance_calendar = Column(String, nullable=True)
+    operations_calendar = Column(String, nullable=True)
+    last_run_at = Column(DateTime, nullable=True)
+    last_ok_at = Column(DateTime, nullable=True)
+    last_error = Column(Text, nullable=True)
+    created = Column(Integer, default=0, nullable=False)                # counts from the last run
+    updated = Column(Integer, default=0, nullable=False)
+    deleted = Column(Integer, default=0, nullable=False)
+    failed = Column(Integer, default=0, nullable=False)
+    pending = Column(Integer, default=0, nullable=False)                # left for the next run (write cap)
+    operations_read = Column(Integer, default=0, nullable=False)
+    sync_requested_at = Column(DateTime, nullable=True)                 # "Sync now" on the website
+
+
+class AppSetting(Base):
+    """Small key/value settings (the .ics feed key)."""
+    __tablename__ = 'app_settings'
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
 
 # ---------------------------------------------------------------------------

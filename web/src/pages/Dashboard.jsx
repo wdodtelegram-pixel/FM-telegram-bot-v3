@@ -13,7 +13,7 @@ export default function Dashboard() {
   const { data, error, loading } = useApi("/dashboard");
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorBox>{error}</ErrorBox>;
-  const { scheduled: s, reports: r, access: a, major: m } = data;
+  const { scheduled: s, reports: r, access: a, major: m, calendar: c } = data;
 
   return (
     <div className="space-y-6">
@@ -32,6 +32,14 @@ export default function Dashboard() {
             <Stat label="Ongoing" value={m.ongoing} to="/major" />
             <Stat label="Upcoming" value={m.upcoming} to="/major" />
             <Stat label="Finished" value={m.finished} to="/major" />
+          </div>
+        </Card>
+        <Card title="Google Calendar">
+          <div className="grid grid-cols-1 gap-3">
+            <Link to="/google-calendar" className="block rounded-md border border-gray-200 bg-gray-50 p-3 hover:bg-gray-100">
+              <div className={`text-lg font-bold ${c.last_error ? "text-red-700" : ""}`}>{!c.configured ? "Not set up" : c.last_error ? "Needs attention" : c.last_ok_at ? "Connected" : "Waiting for first sync"}</div>
+              <div className="text-xs text-gray-600">{c.last_ok_at ? `Last success ${new Date(c.last_ok_at).toLocaleString()}` : "Push maintenance to Google automatically"}</div>
+            </Link>
           </div>
         </Card>
         <Card title="Defect reports">

@@ -6,3 +6,6 @@ psycopg2-binary==2.9.12
 alembic==1.20.1
 python-dotenv==1.2.3
 bcrypt==5.0.0              # website login hashing (core/passwords.py, admin web-login)
+google-auth==2.63.3          # service-account token for the Google Calendar sync (core/gcal.py)
+cryptography==51.0.1         # signs the service-account request
+requests==2.34.2
