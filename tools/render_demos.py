@@ -23,7 +23,7 @@ sys.path.insert(0, ROOT)
 
 from core import access, config, equipment, setup                                  # noqa: E402
 from core import db as dbmod                                                # noqa: E402
-from core.models import (BotMember, Defect, DefectComment, MaintenanceJob, MajorMaintenance,  # noqa: E402
+from core.models import (BotMember, Building, Defect, DefectComment, MaintenanceJob, MajorMaintenance,  # noqa: E402
                          User)
 from botapp import admin, notifications                                     # noqa: E402
 from tests.harness import Chat, make_app                                     # noqa: E402
@@ -379,12 +379,67 @@ def build():
     out['reminder'] = demo('Reminder before an item is due',
                            'A scheduled item assigned to someone is reminded the day before it starts (or is due), while it is not '
                            'Completed. Past its date, the reminder says overdue. Sent once.', sc)
+    out['scheduling'] = scheduling_demo(s, now, D, equipment)
     return out
+
+
+class _Text:
+    def __init__(self):
+        self.lines = []
+
+    def out(self):
+        return '\n'.join(self.lines)
+
+
+def scheduling_demo(s, now, D, equipment):
+    """Clashes and recommended dates, produced by the real engine (nothing is written by hand)."""
+    from core.services import ops_service
+    from core.services import schedule_service as ss
+    b1, b2 = Building(name='Block 1', address=''), Building(name='Block 2', address='')
+    s.add_all([b1, b2]); s.flush()
+    ops_service.add_alias(b2, 'Tower B')
+    # a Monday-to-Friday example in the coming week
+    monday = now.date() + D(days=(7 - now.date().weekday()) % 7 or 7)
+    at = lambda day, h, m=0: datetime.datetime.combine(monday + D(days=day), datetime.time(h, m))
+    ops_service.create_event({'title': 'Tenant fair', 'starts_at': at(1, 8).isoformat(sep=' '), 'ends_at': at(1, 14).isoformat(sep=' '),
+                              'location': 'Tower B lobby'})
+    ops_service.create_event({'title': 'Fire alarm test', 'starts_at': at(2, 9).isoformat(sep=' '), 'ends_at': at(2, 10).isoformat(sep=' ')})
+    ops_service.create_event({'title': 'Block 1 photo shoot', 'starts_at': at(2, 9).isoformat(sep=' '), 'ends_at': at(2, 11).isoformat(sep=' '),
+                              'location': 'Block 1'})
+    t = equipment.get_by_key_or_name('lift')
+    job = MaintenanceJob(job_ref='LIFT-210', category=t.name, equipment_type_id=t.id, description='Lift 2 safety gear test',
+                         location='Lift lobby', building_id=b2.id, frequency='Quarterly', starts_at=at(1, 9), ends_at=at(1, 12))
+    s.add(job); s.flush()
+    fmt = lambda a, b=None: f"{a:%a %d %b %H:%M}" + (f" -> {b:%H:%M}" if b and a.date() == b.date() else (f" -> {b:%a %d %b %H:%M}" if b else ''))
+    text = _Text()
+    text.lines.append(f"Item        {job.job_ref}  {job.description}  ({b2.name}, {job.frequency})")
+    text.lines.append(f"Planned     {fmt(job.starts_at, job.ends_at)}")
+    text.lines.append("")
+    text.lines.append("Clashes on the planned dates:")
+    for c in ss.clashes_for(job)['clashes']:
+        where = 'site-wide' if c['site_wide'] else c['building']
+        text.lines.append(f"  ! {c['title']}  [{where}]  {fmt(datetime.datetime.fromisoformat(c['starts_at']), datetime.datetime.fromisoformat(c['ends_at']))}")
+    text.lines.append("")
+    rec = ss.recommend(job, today=monday)
+    text.lines.append("Recommended dates (same duration, working days only):")
+    for i, slot in enumerate(rec['slots'], 1):
+        text.lines.append(f"  {i}. {fmt(slot['start'], slot['end'])}" + ("   <- first free" if i == 1 else ""))
+    if rec['skipped']:
+        text.lines.append("")
+        text.lines.append("Skipped on the way:")
+        for x in rec['skipped']:
+            text.lines.append(f"  - {x['date']}: {x['reason']}")
+    text.lines.append("")
+    text.lines.append("Nothing changes until WDOD accepts a recommendation (the date is checked again when accepted).")
+    return demo('Scheduling: clashes and recommended dates (website)',
+                'Produced by the real engine from three operations events: "Tower B lobby" matches Block 2 through its alias, '
+                'a site-wide fire alarm test has no location, and a Block 1 event does not clash with a Block 2 item. '
+                'The recommendation keeps the 3-hour duration and slides to the first free time (14:00 the same day), then offers the next days.', text)
 
 
 ORDER = ['first_run', 'request', 'approve', 'menu', 'menu_nav', 'menu_other', 'whoami', 'events_today', 'events_pick', 'report_scheduled', 'report_new',
          'report_merge', 'report_cancel', 'service', 'acmv', 'tap', 'pending', 'myjobs', 'defects', 'calendar',
-         'access_cmd', 'alert', 'reminder', 'major', 'myjobs_major', 'upcoming']
+         'access_cmd', 'alert', 'reminder', 'major', 'myjobs_major', 'upcoming', 'scheduling']
 
 
 def main():

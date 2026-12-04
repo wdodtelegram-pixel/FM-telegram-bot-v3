@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { Pencil, Plus, Upload } from "lucide-react";
+import { CalendarSearch, Pencil, Plus, TriangleAlert, Upload } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import { Badge, Button, Card, ErrorBox, Input, Modal, Pagination, Select, Spinner, Table, Td, Textarea, Th, useToast } from "../components/ui";
 import { AssigneeSelect, changed, toInput } from "../components/Assignee";
+import ClashModal from "../components/ClashModal";
 import { fmt, useApi } from "../hooks";
 
 function ImportModal({ onClose, onDone }) {
@@ -177,6 +178,7 @@ export default function Scheduled() {
   const [page, setPage] = useState(1);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState(undefined);      // undefined = closed, null = new, an item = edit
+  const [checking, setChecking] = useState(null);         // the item whose clashes are shown
   const types = useApi("/equipment-types");
   const params = { ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), page };
   const { data, error, loading, reload } = useApi("/scheduled", params);
@@ -235,10 +237,19 @@ export default function Scheduled() {
                     <Td>{j.description}<span className="block text-xs text-gray-500"><span className="font-mono">{j.job_ref}</span>{j.zone ? ` · Zone ${j.zone}` : ""}</span></Td>
                     <Td>{j.type ? `${j.type.emoji || ""} ${j.type.name}` : j.category}{j.type && !j.type.active && <span className="block text-xs text-gray-500">switched off</span>}</Td>
                     <Td>{j.location}{j.building ? <span className="block text-xs text-gray-500">{j.building}</span> : null}</Td>
-                    <Td className="whitespace-nowrap">{fmt.span(j)}{j.overdue && <Badge variant="high">Overdue</Badge>}</Td>
+                    <Td className="whitespace-nowrap">{fmt.span(j)}{j.overdue && <Badge variant="high">Overdue</Badge>}
+                      {j.clash_count > 0 && (
+                        <button className="ml-1 inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-xs text-red-800 hover:bg-red-100"
+                          aria-label={`${j.job_ref} has ${j.clash_count} clash(es)`} onClick={() => setChecking(j)}>
+                          <TriangleAlert size={12} /> {j.clash_count} clash{j.clash_count > 1 ? "es" : ""}
+                        </button>
+                      )}</Td>
                     <Td className="whitespace-nowrap">{j.frequency || <span className="text-gray-400">—</span>}</Td>
                     <Td>{j.assignee?.name || <span className="text-gray-400">—</span>}</Td>
-                    <Td><Button size="xs" variant="outline" aria-label={`Edit ${j.job_ref}`} onClick={() => setEditing(j)}><Pencil size={12} /> Edit</Button></Td>
+                    <Td className="whitespace-nowrap">
+                      <Button size="xs" variant="outline" aria-label={`Edit ${j.job_ref}`} onClick={() => setEditing(j)}><Pencil size={12} /> Edit</Button>{" "}
+                      <Button size="xs" variant="ghost" aria-label={`Check dates for ${j.job_ref}`} disabled={j.done} onClick={() => setChecking(j)}><CalendarSearch size={12} /> Dates</Button>
+                    </Td>
                   </tr>
                 ))}
                 {data?.items.length === 0 && <tr><Td className="text-gray-500" colSpan={8}>Nothing matches these filters.</Td></tr>}
@@ -251,6 +262,7 @@ export default function Scheduled() {
       {editing !== undefined && (
         <EditModal item={editing} types={types.data?.items || []} onClose={() => setEditing(undefined)} onDone={reload} />
       )}
+      {checking && <ClashModal job={checking} onClose={() => setChecking(null)} onChanged={reload} />}
       {importing && <ImportModal onClose={() => setImporting(false)} onDone={reload} />}
     </div>
   );

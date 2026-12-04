@@ -62,3 +62,56 @@ def _zone():
 def website_url():
     """Where master control signs in, shown in the bot's messages. Compose sets WEBSITE_URL."""
     return (os.environ.get('WEBSITE_URL') or 'http://localhost:3000').strip()
+
+
+# --- When maintenance may be scheduled (used by the date recommender) -------------------------
+# PLACEHOLDER defaults until WDOD confirms the real working hours; set WORK_DAYS, WORK_START, WORK_END
+# and DEFAULT_DURATION_HOURS in .env to change them.
+_DAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+
+
+def work_days():
+    """The weekdays maintenance may be scheduled on, as a set of 0 (Mon) .. 6 (Sun). Default Mon-Fri."""
+    raw = (os.environ.get('WORK_DAYS') or 'Mon-Fri').strip().lower().replace(' ', '')
+    days = set()
+    for part in raw.split(','):
+        if '-' in part:
+            a, _, b = part.partition('-')
+            if a[:3] in _DAY_NAMES and b[:3] in _DAY_NAMES:
+                i, j = _DAY_NAMES.index(a[:3]), _DAY_NAMES.index(b[:3])
+                days |= {k % 7 for k in range(i, j + (7 if j < i else 0) + 1)}
+        elif part[:3] in _DAY_NAMES:
+            days.add(_DAY_NAMES.index(part[:3]))
+    return days or {0, 1, 2, 3, 4}
+
+
+def _time(name, default):
+    raw = (os.environ.get(name) or default).strip()
+    try:
+        h, _, m = raw.partition(':')
+        return datetime.time(int(h), int(m or 0))
+    except ValueError:
+        h, _, m = default.partition(':')
+        return datetime.time(int(h), int(m))
+
+
+def work_hours():
+    """(start, end) of the working day as datetime.time. Default 08:00-18:00."""
+    start, end = _time('WORK_START', '08:00'), _time('WORK_END', '18:00')
+    return (start, end) if start < end else (datetime.time(8, 0), datetime.time(18, 0))
+
+
+def default_duration():
+    """How long an item with no end time is assumed to take. Default 2 hours."""
+    try:
+        return datetime.timedelta(hours=max(0.5, float(os.environ.get('DEFAULT_DURATION_HOURS') or 2)))
+    except ValueError:
+        return datetime.timedelta(hours=2)
+
+
+def work_settings():
+    """What the recommender uses, for display; `placeholder` is true until any of it is configured."""
+    configured = any(os.environ.get(k) for k in ('WORK_DAYS', 'WORK_START', 'WORK_END', 'DEFAULT_DURATION_HOURS'))
+    start, end = work_hours()
+    return {'days': sorted(work_days()), 'start': start.strftime('%H:%M'), 'end': end.strftime('%H:%M'),
+            'default_hours': default_duration().total_seconds() / 3600, 'placeholder': not configured}
