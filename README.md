@@ -275,6 +275,29 @@ Optional, and switched off until you add a key. Three things happen once it is o
 It syncs every 5 minutes (`GOOGLE_SYNC_MINUTES`), and straight away when you save an item, accept a proposal or press **Sync now** (the bot notices within
 about 30 seconds). At most 50 changes are written per cycle; the rest follow on the next one. Failures are retried and shown on the page.
 
+### How the data flows
+
+```mermaid
+flowchart TD
+  subgraph A["Input A: WDOD events"]
+    G1["Google operations calendar<br/>(read only)"] -->|"bot reads every 5 min or Sync now"| OE["operational_events<br/>matched to a building by name or alias"]
+  end
+  subgraph B["Input B: maintenance requirements"]
+    CSV["External CSV (IFM's preventive maintenance list)"] -->|"website: Import CSV (check first)"| MJ["maintenance_jobs"]
+  end
+  OE --> CC{"Clash check<br/>same building and overlapping time<br/>(no building match = site-wide)"}
+  MJ --> CC
+  CC --> REC["Recommend a date: next 3 free slots"]
+  REC --> REV["Review page: WDOD accepts or rejects<br/>(slot re-checked on accept)"]
+  REV --> DB[("PostgreSQL")]
+  DB --> TG["Telegram: Upcoming, Major, alerts"]
+  DB -->|"bot pushes, one way"| G2["Google maintenance calendar"]
+  DB --> ICS[".ics feed (read-only link)"]
+```
+
+The API and website never talk to Google; only the bot does. The app never writes to the operations calendar. Editing dates, accepting a
+proposal or importing a CSV re-runs the clash check and asks the bot to sync.
+
 ### Setting it up (about 15 minutes, once)
 
 You need a Google account that can create a Google Cloud project, and edit access to the two calendars.
