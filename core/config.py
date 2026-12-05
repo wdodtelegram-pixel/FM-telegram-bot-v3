@@ -115,3 +115,25 @@ def work_settings():
     start, end = work_hours()
     return {'days': sorted(work_days()), 'start': start.strftime('%H:%M'), 'end': end.strftime('%H:%M'),
             'default_hours': default_duration().total_seconds() / 3600, 'placeholder': not configured}
+
+
+# --- Google Calendar sync (all optional: unset = the sync is simply off) -------------------------------
+def google_service_account_file():
+    return (os.environ.get('GOOGLE_SERVICE_ACCOUNT_FILE') or '').strip()
+
+
+def google_maintenance_calendar_id():
+    """The calendar the app WRITES maintenance to."""
+    return (os.environ.get('GOOGLE_MAINTENANCE_CALENDAR_ID') or '').strip()
+
+
+def google_operations_calendar_id():
+    """WDOD's operations calendar, which the app only READS."""
+    return (os.environ.get('GOOGLE_OPERATIONS_CALENDAR_ID') or '').strip()
+
+
+def google_sync_minutes():
+    try:
+        return max(1, int(os.environ.get('GOOGLE_SYNC_MINUTES') or 5))
+    except ValueError:
+        return 5

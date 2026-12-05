@@ -6,3 +6,7 @@ tests
 tools
 web/node_modules
 web/build
+secrets
+*service-account*.json
+google-*.json
+credentials*.json

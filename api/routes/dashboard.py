@@ -8,7 +8,7 @@ from core import config
 from core.db import db
 from core.fm import catalog
 from core.models import BotMember, Defect, EquipmentType, MaintenanceJob, MajorMaintenance, ScheduleProposal
-from core.services import major_service
+from core.services import calendar_sync, major_service
 
 bp = Blueprint('dashboard', __name__)
 
@@ -55,6 +55,7 @@ def dashboard():
             'overdue': MaintenanceJob.query.filter(open_jobs, MaintenanceJob.due_expr() < today).count(),
             'by_type': by_type,
         },
+        'calendar': {k: v for k, v in calendar_sync.status_dict().items() if k in ('configured', 'last_ok_at', 'last_error')},
         'proposals': {'pending': ScheduleProposal.query.filter_by(state='pending').count()},
         'major': {
             'ongoing': MajorMaintenance.query.filter(major_service.phase_filter('ongoing', today)).count(),

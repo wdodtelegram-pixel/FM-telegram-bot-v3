@@ -9,7 +9,7 @@ from api.app import ApiError
 from api.paging import paginate
 from core import config, importer
 from core.db import db
-from core.services import assignment_service, edit_service, schedule_service
+from core.services import assignment_service, calendar_sync, edit_service, schedule_service
 from core.models import Defect, EquipmentType, MaintenanceJob
 from core.when import parse_range
 
@@ -85,6 +85,8 @@ def import_scheduled():
         raise ApiError('The file is not UTF-8 text. Save it as "CSV UTF-8" and try again.', 400)
     dry = (request.form.get('dry_run') or '').lower() in ('1', 'true', 'yes')
     result = importer.import_csv(text, dry_run=dry)
+    if not dry:
+        calendar_sync.request_sync()
     return jsonify({'created': result.created, 'updated': result.updated, 'dry_run': dry,
                     'skipped': [{'line': line, 'reason': reason} for line, reason in result.skipped]})
 
@@ -100,6 +102,7 @@ def _save(fn, *args):
     try:
         out = fn(*args)
         db.session.commit()
+        calendar_sync.request_sync()              # the bot pushes the change to Google within ~30 seconds
         return out
     except (edit_service.EditError, assignment_service.AssignError) as exc:
         db.session.rollback()

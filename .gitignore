@@ -8,3 +8,9 @@ web/build/
 
 # Release output (python tools/make_release.py)
 dist/
+
+# Google service-account keys and anything else secret: never commit these
+secrets/
+*service-account*.json
+google-*.json
+credentials*.json

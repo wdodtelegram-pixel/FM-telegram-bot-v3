@@ -9,6 +9,7 @@ import Major from "./pages/Major";
 import Review from "./pages/Review";
 import Operations from "./pages/Operations";
 import Buildings from "./pages/Buildings";
+import GoogleCalendar from "./pages/GoogleCalendar";
 import Defects from "./pages/Defects";
 import Access from "./pages/Access";
 import EquipmentTypes from "./pages/EquipmentTypes";
@@ -44,6 +45,7 @@ export default function App() {
               <Route path="/major" element={<Major />} />
               <Route path="/operations" element={<Operations />} />
               <Route path="/buildings" element={<Buildings />} />
+              <Route path="/google-calendar" element={<GoogleCalendar />} />
               <Route path="/defects" element={<Defects />} />
               <Route path="/access" element={<Access />} />
               <Route path="/equipment" element={<EquipmentTypes />} />
