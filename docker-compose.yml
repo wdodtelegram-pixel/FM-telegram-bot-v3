@@ -87,6 +87,7 @@ services:
       GOOGLE_SERVICE_ACCOUNT_FILE: ${GOOGLE_SERVICE_ACCOUNT_FILE:-}
       GOOGLE_MAINTENANCE_CALENDAR_ID: ${GOOGLE_MAINTENANCE_CALENDAR_ID:-}
       GOOGLE_OPERATIONS_CALENDAR_ID: ${GOOGLE_OPERATIONS_CALENDAR_ID:-}
+      GOOGLE_OPERATIONS_ICS_URL: ${GOOGLE_OPERATIONS_ICS_URL:-}
       GOOGLE_SYNC_MINUTES: ${GOOGLE_SYNC_MINUTES:-5}
     volumes:
       # The service-account key lives in ./secrets (git-ignored), read-only inside the bot. Compose creates the folder if it is missing.

@@ -289,9 +289,14 @@ def test_configuration_reports_every_problem_and_never_reads_the_network(tmp_pat
     for k in ('GOOGLE_SERVICE_ACCOUNT_FILE', 'GOOGLE_MAINTENANCE_CALENDAR_ID', 'GOOGLE_OPERATIONS_CALENDAR_ID'):
         monkeypatch.delenv(k, raising=False)
     c = gcal.configuration()
-    assert not c['ready'] and len(c['problems']) == 2 and not c['started'] and gcal.from_env() is None
+    assert not c['ready'] and len(c['problems']) == 1 and not c['started'] and gcal.from_env() is None
     monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(tmp_path / 'missing.json'))
     assert 'was not found' in gcal.configuration()['problems'][0]
+    monkeypatch.delenv('GOOGLE_SERVICE_ACCOUNT_FILE')
+    monkeypatch.setenv('GOOGLE_OPERATIONS_CALENDAR_ID', 'ops@g')            # an ID needs the key file
+    assert 'GOOGLE_SERVICE_ACCOUNT_FILE is not set' in gcal.configuration()['problems'][0]
+    monkeypatch.delenv('GOOGLE_OPERATIONS_CALENDAR_ID')
+    monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(tmp_path / 'missing.json'))
     key = tmp_path / 'k.json'; key.write_text('not json')
     monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(key))
     assert 'JSON' in gcal.configuration()['problems'][0]
@@ -471,3 +476,118 @@ def test_feed_is_identical_between_fetches_until_the_data_changes(session, clean
     _job(session, 'A2', at(4)); session.commit()
     later = ics.build_feed(TODAY, NOW + D(minutes=60))
     assert later != first and 'DTSTAMP:20261203T100000Z' in later and 'DTSTAMP:' in first
+
+
+# --- public iCal link ----------------------------------------------------------------------------------------
+ICS = b"""BEGIN:VCALENDAR\r
+VERSION:2.0\r
+X-WR-TIMEZONE:Asia/Singapore\r
+BEGIN:VEVENT\r
+UID:a1@google.com\r
+DTSTART;TZID=Asia/Singapore:20261209T100000\r
+DTEND;TZID=Asia/Singapore:20261209T120000\r
+SUMMARY:Weekly drill\\, Block 1\r
+RRULE:FREQ=WEEKLY;COUNT=3\r
+LOCATION:Block 1 lobby\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+UID:b2@google.com\r
+DTSTART;VALUE=DATE:20261210\r
+DTEND;VALUE=DATE:20261211\r
+SUMMARY:Open day\r
+TRANSP:TRANSPARENT\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+UID:c3@google.com\r
+DTSTART:20261211T020000Z\r
+DTEND:20261211T040000Z\r
+SUMMARY:Cancelled meeting\r
+STATUS:CANCELLED\r
+END:VEVENT\r
+BEGIN:VEVENT\r
+UID:d4@google.com\r
+DTSTART:20261212T020000Z\r
+DTEND:20261212T040000Z\r
+SUMMARY:Chiller shutdown\r
+LOCATION:Tower A\r
+END:VEVENT\r
+END:VCALENDAR\r
+"""
+
+
+class FakeHttp:
+    def __init__(self, status=200, content=ICS, exc=None):
+        self.status, self.content, self.exc, self.calls = status, content, exc, []
+
+    def get(self, url, **kw):
+        self.calls.append((url, kw))
+        if self.exc:
+            raise self.exc
+        return SimpleNamespace(status_code=self.status, content=self.content)
+
+
+def _ical(**kw):
+    return gcal.IcsCalendar('https://calendar.google.com/calendar/ical/x/public/basic.ics', session=FakeHttp(**kw))
+
+
+def test_a_public_link_is_parsed_into_google_shaped_events_with_repeats_expanded():
+    events = _ical().list_events('2026-12-01T00:00:00Z', '2027-01-31T00:00:00Z')
+    by = {}
+    for e in events:
+        by.setdefault(e['id'].split('@')[0], []).append(e)
+    assert len(by['a1']) == 3 and len({e['id'] for e in by['a1']}) == 3            # every repeat has its own id
+    assert by['a1'][0]['summary'] == 'Weekly drill, Block 1' and by['a1'][0]['location'] == 'Block 1 lobby'
+    assert by['a1'][0]['start'] == {'dateTime': '2026-12-09T10:00:00+08:00'}
+    assert by['b2'][0]['start'] == {'date': '2026-12-10'} and by['b2'][0]['transparency'] == 'transparent'
+    assert by['c3'][0]['status'] == 'cancelled'
+
+
+def test_a_public_link_feeds_the_same_read_path_and_ignores_free_and_cancelled(session, clean, world, monkeypatch):
+    monkeypatch.setenv('TZ', 'Asia/Singapore')
+    out = cs.run_sync(None, _ical(), TODAY, NOW)
+    assert out['last_error'] is None and out['operations_read'] == 4                   # 3 drills + shutdown
+    titles = sorted(e.title for e in OperationalEvent.query.filter_by(source='google'))
+    assert titles == ['Chiller shutdown', 'Weekly drill, Block 1', 'Weekly drill, Block 1', 'Weekly drill, Block 1']
+    shutdown = OperationalEvent.query.filter_by(title='Chiller shutdown').one()
+    assert shutdown.building_id == world['building'].id and shutdown.starts_at == datetime.datetime(2026, 12, 12, 10)
+
+
+def test_public_link_errors_are_mapped_and_explained():
+    with pytest.raises(GoogleError) as e:
+        _ical(status=404).list_events('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')
+    assert not e.value.retryable and 'public' in str(e.value)
+    with pytest.raises(GoogleError) as e:
+        _ical(status=503).list_events('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')
+    assert e.value.retryable
+    with pytest.raises(GoogleError) as e:
+        _ical(content=b'<html>sign in</html>').list_events('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')
+    assert 'did not return a calendar' in str(e.value)
+    with pytest.raises(GoogleError) as e:
+        _ical(content=b'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:garbage\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n').list_events('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')
+    assert 'could not be read' in str(e.value)
+    import requests
+    with pytest.raises(GoogleError) as e:
+        _ical(exc=requests.ConnectionError('down')).list_events('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z')
+    assert e.value.retryable
+
+
+def test_a_failing_link_is_reported_on_the_status_and_keeps_the_last_good_events(session, clean):
+    cs.run_sync(None, _ical(), TODAY, NOW)
+    before = OperationalEvent.query.count()
+    out = cs.run_sync(None, _ical(status=503), TODAY, NOW + D(minutes=10))
+    assert 'operations calendar' in out['last_error'] and OperationalEvent.query.count() == before
+
+
+def test_configuration_for_a_public_link(monkeypatch):
+    for k in ('GOOGLE_SERVICE_ACCOUNT_FILE', 'GOOGLE_MAINTENANCE_CALENDAR_ID', 'GOOGLE_OPERATIONS_CALENDAR_ID', 'GOOGLE_OPERATIONS_ICS_URL'):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv('GOOGLE_OPERATIONS_ICS_URL', 'https://calendar.google.com/calendar/ical/abc/public/basic.ics')
+    c = gcal.configuration()
+    assert c['ready'] and c['operations_calendar'] == 'Public iCal link' and c['account_email'] is None
+    assert 'abc' not in str(c)                                                          # the link itself is never exposed
+    maint, ops = gcal.from_env()
+    assert maint is None and isinstance(ops, gcal.IcsCalendar)
+    monkeypatch.setenv('GOOGLE_OPERATIONS_ICS_URL', 'http://insecure.example/x.ics')
+    assert 'https' in gcal.configuration()['problems'][0]
+    monkeypatch.setenv('GOOGLE_OPERATIONS_ICS_URL', 'https://x/y.ics'); monkeypatch.setenv('GOOGLE_OPERATIONS_CALENDAR_ID', 'ops@g')
+    assert any('not both' in p for p in gcal.configuration()['problems'])

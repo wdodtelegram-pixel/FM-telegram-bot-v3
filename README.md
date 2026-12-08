@@ -298,7 +298,22 @@ flowchart TD
 The API and website never talk to Google; only the bot does. The app never writes to the operations calendar. Editing dates, accepting a
 proposal or importing a CSV re-runs the clash check and asks the bot to sync.
 
-### Setting it up (about 15 minutes, once)
+### Easiest: read WDOD's events from a public link (no key at all)
+
+If you cannot get a service-account key, and WDOD's calendar is **public**, you only need its public iCal address:
+
+1. In Google Calendar open the calendar's *Settings and sharing → Access permissions* and tick **Make available to public**
+   (only do this if nothing sensitive is in the events: anyone with the address can read them).
+2. Under *Integrate calendar* copy **Public address in iCal format** (it ends in `basic.ics`).
+3. In `.env` set `GOOGLE_OPERATIONS_ICS_URL=<that address>` and restart. Leave the other `GOOGLE_*` lines empty.
+4. The *Google Calendar* page shows *Connected* with "Public iCal link" after the first sync.
+
+This is **read only** (nothing is published to Google) and needs no key file. Repeating events are expanded, and the same filters apply as for the
+API (free, out-of-office, declined and cancelled events are ignored). **Limit:** Google caches public links, so a change on the calendar
+can take a few hours to reach the website; press *Sync now* after that and it will pick up whatever Google is serving. Use either this or
+`GOOGLE_OPERATIONS_CALENDAR_ID`, not both.
+
+### Setting it up with a service account (about 15 minutes, once)
 
 You need a Google account that can create a Google Cloud project, and edit access to the two calendars.
 
