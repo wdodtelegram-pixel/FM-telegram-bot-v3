@@ -306,12 +306,14 @@ If you cannot get a service-account key, and WDOD's calendar is **public**, you 
    (only do this if nothing sensitive is in the events: anyone with the address can read them).
 2. Under *Integrate calendar* copy **Public address in iCal format** (it ends in `basic.ics`).
 3. In `.env` set `GOOGLE_OPERATIONS_ICS_URL=<that address>` and restart. Leave the other `GOOGLE_*` lines empty.
+   **Shortcut:** if you only have the *Calendar ID*, set `GOOGLE_OPERATIONS_CALENDAR_ID=<the ID>` instead and leave `GOOGLE_SERVICE_ACCOUNT_FILE`
+   empty: with no key file, the app builds the public link from the ID itself (the calendar must be public).
 4. The *Google Calendar* page shows *Connected* with "Public iCal link" after the first sync.
 
 This is **read only** (nothing is published to Google) and needs no key file. Repeating events are expanded, and the same filters apply as for the
 API (free, out-of-office, declined and cancelled events are ignored). **Limit:** Google caches public links, so a change on the calendar
-can take a few hours to reach the website; press *Sync now* after that and it will pick up whatever Google is serving. Use either this or
-`GOOGLE_OPERATIONS_CALENDAR_ID`, not both.
+can take a few hours to reach the website; press *Sync now* after that and it will pick up whatever Google is serving. If you have a key file, a Calendar ID is read through the API instead
+(it also works for private calendars); do not set both the link and an ID together with a key file.
 
 ### Setting it up with a service account (about 15 minutes, once)
 

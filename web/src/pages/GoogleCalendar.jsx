@@ -51,7 +51,7 @@ export default function GoogleCalendar() {
         {data.last_error && <p className="mt-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">{data.last_error}</p>}
         {!data.configured && (
           <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            Google Calendar is switched off until the key file and at least one calendar ID are set in <code>.env</code> and the bot is restarted. Everything else works without it.
+            Google Calendar is switched off until a calendar ID (or public link) is set in <code>.env</code> and the bot is restarted. Everything else works without it.
           </p>
         )}
         <ErrorBox>{err}</ErrorBox>
@@ -83,7 +83,7 @@ export default function GoogleCalendar() {
 
       <Card title="Set it up (once)">
         <ol className="list-decimal pl-5 space-y-1 text-sm text-gray-800">
-          <li><b>Simplest (read only):</b> if you only have WDOD's public calendar link, set <code>GOOGLE_OPERATIONS_ICS_URL</code> in <code>.env</code> to its public iCal address and restart. No key file is needed; steps 1-5 below are then not required. Google refreshes public links slowly (up to a few hours).</li>
+          <li><b>Simplest (read only):</b> if you only have WDOD's public calendar link, set <code>GOOGLE_OPERATIONS_CALENDAR_ID</code> (the calendar must be public) or <code>GOOGLE_OPERATIONS_ICS_URL</code> in <code>.env</code> and restart. No key file is needed; steps 1-5 below are then not required. Google refreshes public links slowly (up to a few hours).</li>
           <li>In Google Cloud, create a project, enable the <b>Google Calendar API</b>, create a <b>service account</b> and download its <b>JSON key</b>.</li>
           <li>Save the key as <code>secrets/google-service-account.json</code> next to <code>docker-compose.yml</code> (it is never committed).</li>
           <li>Share WDOD's <b>operations</b> calendar with the service account's email with <b>See all event details</b> (this is how clash checks see WDOD's events).</li>
