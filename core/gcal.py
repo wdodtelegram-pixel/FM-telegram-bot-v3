@@ -31,11 +31,35 @@ class GoogleError(Exception):
         self.status, self.retryable = status, retryable
 
 
+def public_ics_url(calendar_id):
+    """The public iCal address Google serves for a public calendar, built from its Calendar ID."""
+    from urllib.parse import quote
+    return f'https://calendar.google.com/calendar/ical/{quote(calendar_id, safe="")}/public/basic.ics'
+
+
+def operations_source():
+    """
+    How WDOD's events are read: ('ics', url) for a public link, ('api', calendar_id) through the API, or None.
+    - GOOGLE_OPERATIONS_ICS_URL always means the public link.
+    - GOOGLE_OPERATIONS_CALENDAR_ID with a key file means the API (works for private calendars shared with the account).
+    - GOOGLE_OPERATIONS_CALENDAR_ID alone (no key file) means the calendar is public: its public iCal link is built from the ID.
+    """
+    ics_url, ops = config.google_operations_ics_url(), config.google_operations_calendar_id()
+    if ics_url:
+        return 'ics', ics_url
+    if ops and config.google_service_account_file():
+        return 'api', ops
+    if ops:
+        return 'ics', public_ics_url(ops)
+    return None
+
+
 def configuration():
     """
     What is configured, without touching the network. Everything is optional but at least one source is needed:
-    - GOOGLE_OPERATIONS_ICS_URL: read WDOD's events from a public iCal link (no key file needed);
-    - GOOGLE_OPERATIONS_CALENDAR_ID: read them through the API (needs the service-account key);
+    - GOOGLE_OPERATIONS_ICS_URL, or GOOGLE_OPERATIONS_CALENDAR_ID without a key file: read WDOD's events from a
+      PUBLIC calendar, no key file needed (see operations_source);
+    - GOOGLE_OPERATIONS_CALENDAR_ID with the key file: read them through the API (also works for private calendars);
     - GOOGLE_MAINTENANCE_CALENDAR_ID: publish maintenance to a calendar (needs the service-account key).
     {'ready': bool, 'problems': [...], 'started': any Google setting present, 'account_email', 'maintenance_calendar',
      'operations_calendar' (the id, or a label for a public link: the link itself is never shown)}
@@ -43,13 +67,12 @@ def configuration():
     path = config.google_service_account_file()
     maint, ops = config.google_maintenance_calendar_id(), config.google_operations_calendar_id()
     ics_url = config.google_operations_ics_url()
-    needs_key = bool(maint or ops)
     problems, email = [], None
     started = bool(path or maint or ops or ics_url)
-    if needs_key or path:
-        if not path:
-            problems.append('GOOGLE_SERVICE_ACCOUNT_FILE is not set (needed to use a calendar ID).')
-        elif not os.path.isfile(path):
+    if maint and not path:
+        problems.append('GOOGLE_SERVICE_ACCOUNT_FILE is not set (needed to publish maintenance to GOOGLE_MAINTENANCE_CALENDAR_ID).')
+    if path:
+        if not os.path.isfile(path):
             problems.append(f'The key file {path} was not found.')
         else:
             try:
@@ -62,15 +85,17 @@ def configuration():
                 problems.append('The key file could not be read as JSON.')
     if ics_url and not ics_url.lower().startswith('https://'):
         problems.append('GOOGLE_OPERATIONS_ICS_URL must start with https://')
-    if ics_url and ops:
-        problems.append('Set either GOOGLE_OPERATIONS_ICS_URL or GOOGLE_OPERATIONS_CALENDAR_ID, not both.')
+    if ics_url and ops and path:
+        problems.append('Set either GOOGLE_OPERATIONS_ICS_URL or GOOGLE_OPERATIONS_CALENDAR_ID (with the key file), not both.')
     if not (maint or ops or ics_url):
-        problems.append('Set GOOGLE_OPERATIONS_ICS_URL (a public link) or GOOGLE_OPERATIONS_CALENDAR_ID (to read WDOD events), '
-                        'and/or GOOGLE_MAINTENANCE_CALENDAR_ID (to publish maintenance).')
+        problems.append('Set GOOGLE_OPERATIONS_CALENDAR_ID (WDOD\'s calendar ID; it must be public unless you add a key file) '
+                        'and/or GOOGLE_MAINTENANCE_CALENDAR_ID (to publish maintenance, needs the key file).')
     if maint and ops and maint == ops:
         problems.append('The maintenance and operations calendars must be two different calendars.')
+    source = operations_source()
+    label = ops if source and source[0] == 'api' else ('Public iCal link' if source else '')
     return {'ready': not problems, 'problems': problems, 'started': started, 'account_email': email,
-            'maintenance_calendar': maint, 'operations_calendar': ops or ('Public iCal link' if ics_url else '')}
+            'maintenance_calendar': maint, 'operations_calendar': label}
 
 
 class GoogleCalendar:
@@ -232,11 +257,12 @@ def from_env():
     conf = configuration()
     if not conf['ready']:
         return None
-    ics_url = config.google_operations_ics_url()
-    ops = IcsCalendar(ics_url) if ics_url else None
-    maint_id, ops_id = conf['maintenance_calendar'], (None if ics_url else conf['operations_calendar'])
+    source = operations_source()
+    ops = IcsCalendar(source[1]) if source and source[0] == 'ics' else None
+    maint_id = conf['maintenance_calendar']
+    ops_id = source[1] if source and source[0] == 'api' else None
     maint = None
-    if maint_id or ops_id:                                  # only calendar IDs need the service-account key
+    if maint_id or ops_id:                                  # only API access needs the service-account key
         try:
             from google.auth.transport.requests import AuthorizedSession
             from google.oauth2 import service_account

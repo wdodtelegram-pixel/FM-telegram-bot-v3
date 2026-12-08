@@ -293,9 +293,9 @@ def test_configuration_reports_every_problem_and_never_reads_the_network(tmp_pat
     monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(tmp_path / 'missing.json'))
     assert 'was not found' in gcal.configuration()['problems'][0]
     monkeypatch.delenv('GOOGLE_SERVICE_ACCOUNT_FILE')
-    monkeypatch.setenv('GOOGLE_OPERATIONS_CALENDAR_ID', 'ops@g')            # an ID needs the key file
+    monkeypatch.setenv('GOOGLE_MAINTENANCE_CALENDAR_ID', 'maint@g')         # publishing needs the key file
     assert 'GOOGLE_SERVICE_ACCOUNT_FILE is not set' in gcal.configuration()['problems'][0]
-    monkeypatch.delenv('GOOGLE_OPERATIONS_CALENDAR_ID')
+    monkeypatch.delenv('GOOGLE_MAINTENANCE_CALENDAR_ID')
     monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(tmp_path / 'missing.json'))
     key = tmp_path / 'k.json'; key.write_text('not json')
     monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(key))
@@ -590,4 +590,21 @@ def test_configuration_for_a_public_link(monkeypatch):
     monkeypatch.setenv('GOOGLE_OPERATIONS_ICS_URL', 'http://insecure.example/x.ics')
     assert 'https' in gcal.configuration()['problems'][0]
     monkeypatch.setenv('GOOGLE_OPERATIONS_ICS_URL', 'https://x/y.ics'); monkeypatch.setenv('GOOGLE_OPERATIONS_CALENDAR_ID', 'ops@g')
+    assert gcal.configuration()['ready'] and gcal.operations_source() == ('ics', 'https://x/y.ics')     # the link wins, no key file
+    monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', '/nowhere.json')
     assert any('not both' in p for p in gcal.configuration()['problems'])
+
+
+def test_a_calendar_id_alone_reads_the_public_calendar_without_a_key_file(monkeypatch, tmp_path):
+    for k in ('GOOGLE_SERVICE_ACCOUNT_FILE', 'GOOGLE_MAINTENANCE_CALENDAR_ID', 'GOOGLE_OPERATIONS_CALENDAR_ID', 'GOOGLE_OPERATIONS_ICS_URL'):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv('GOOGLE_OPERATIONS_CALENDAR_ID', 'abc123@group.calendar.google.com')
+    c = gcal.configuration()
+    assert c['ready'] and c['problems'] == [] and c['operations_calendar'] == 'Public iCal link'
+    assert gcal.operations_source() == ('ics', 'https://calendar.google.com/calendar/ical/abc123%40group.calendar.google.com/public/basic.ics')
+    maint, ops = gcal.from_env()
+    assert maint is None and isinstance(ops, gcal.IcsCalendar) and ops.url.endswith('/public/basic.ics')
+    key = tmp_path / 'k.json'; key.write_text(json.dumps({'type': 'service_account', 'client_email': 'sa@x.iam', 'private_key': 'k'}))
+    monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(key))               # with a key file the same ID goes through the API
+    c = gcal.configuration()
+    assert c['ready'] and c['operations_calendar'] == 'abc123@group.calendar.google.com' and gcal.operations_source() == ('api', 'abc123@group.calendar.google.com')
