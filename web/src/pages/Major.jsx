@@ -3,6 +3,7 @@ import { Pencil, Plus, Upload } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import { Badge, Button, Card, ErrorBox, Input, Modal, Pagination, Select, Spinner, Table, Td, Textarea, Th, useToast } from "../components/ui";
 import { AssigneeSelect, changed, toInput } from "../components/Assignee";
+import CsvImportModal from "../components/CsvImport";
 import { fmt, useApi } from "../hooks";
 
 const PHASE = { ongoing: "Ongoing", upcoming: "Upcoming", finished: "Finished" };
@@ -15,55 +16,9 @@ const fromItem = (p) => ({
 });
 
 function ImportModal({ onClose, onDone }) {
-  const file = useRef(null);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-
-  const run = async (dry) => {
-    const f = file.current?.files?.[0];
-    if (!f) { setError("Choose a CSV file first."); return; }
-    setBusy(true); setError("");
-    const body = new FormData();
-    body.append("file", f);
-    if (dry) body.append("dry_run", "1");
-    try {
-      const { data } = await api.post("/major/import", body, { headers: { "Content-Type": "multipart/form-data" } });
-      setResult(data);
-      if (!dry) { toast(`Imported: ${data.created} created, ${data.updated} updated`); onDone(); }
-    } catch (e) { setError(errorMessage(e)); }
-    finally { setBusy(false); }
-  };
-
   return (
-    <Modal title="Import major maintenance projects from CSV" onClose={onClose} wide>
-      <div className="space-y-3">
-        <p className="text-sm text-gray-600">
-          Columns: <code>ref, title, scope, contractor, building, starts_at, ends_at, notes</code>. <b>title</b> and <b>starts_at</b> are required.
-          Rows with an existing <code>ref</code> are updated; others are added with the next MAJ- reference.
-        </p>
-        <input ref={file} type="file" accept=".csv,text/csv" aria-label="CSV file" className="block text-sm" />
-        <ErrorBox>{error}</ErrorBox>
-        <div className="flex gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => run(true)}>Check first (saves nothing)</Button>
-          <Button disabled={busy} onClick={() => run(false)}><Upload size={16} /> Import</Button>
-        </div>
-        {result && (
-          <div className="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm" aria-live="polite">
-            <p className="font-medium">
-              {result.dry_run ? "Check result (nothing saved): " : "Imported: "}
-              {result.created} created, {result.updated} updated, {result.skipped.length} skipped
-            </p>
-            {result.skipped.length > 0 && (
-              <ul className="mt-2 list-disc pl-5 text-red-800 max-h-48 overflow-y-auto">
-                {result.skipped.map((s) => <li key={s.line}>Line {s.line}: {s.reason}</li>)}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-    </Modal>
+    <CsvImportModal title="Import major maintenance projects from CSV" endpoint="/major/import" onClose={onClose} onDone={onDone}
+      help={<>Columns: <code>ref, title, scope, contractor, building, starts_at, ends_at, notes</code>. <b>title</b> and <b>starts_at</b> are required. Rows with an existing <code>ref</code> are updated; others are added with the next MAJ- reference.</>} />
   );
 }
 
