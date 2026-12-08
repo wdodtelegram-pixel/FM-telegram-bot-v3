@@ -9,3 +9,5 @@ bcrypt==5.0.0              # website login hashing (core/passwords.py, admin web
 google-auth==2.63.3          # service-account token for the Google Calendar sync (core/gcal.py)
 cryptography==51.0.1         # signs the service-account request
 requests==2.34.2
+icalendar==7.3.3                # reads a public iCal link (core/gcal.py IcsCalendar)
+recurring-ical-events==3.10.0   # expands repeating events in that link

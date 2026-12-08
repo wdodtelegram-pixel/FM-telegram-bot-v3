@@ -122,6 +122,11 @@ def google_service_account_file():
     return (os.environ.get('GOOGLE_SERVICE_ACCOUNT_FILE') or '').strip()
 
 
+def google_operations_ics_url():
+    """A public iCal link to read WDOD's events from instead of the API (no key needed)."""
+    return (os.environ.get('GOOGLE_OPERATIONS_ICS_URL') or '').strip()
+
+
 def google_maintenance_calendar_id():
     """The calendar the app WRITES maintenance to."""
     return (os.environ.get('GOOGLE_MAINTENANCE_CALENDAR_ID') or '').strip()

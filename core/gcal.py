@@ -33,33 +33,44 @@ class GoogleError(Exception):
 
 def configuration():
     """
-    What is configured, without touching the network. Both calendars are optional (at least one is needed):
-    without a maintenance calendar nothing is pushed to Google (maintenance comes from CSV); without an operations
-    calendar nothing is read. {'ready': bool, 'problems': [...], 'started': any Google setting present, 'account_email', ...}
+    What is configured, without touching the network. Everything is optional but at least one source is needed:
+    - GOOGLE_OPERATIONS_ICS_URL: read WDOD's events from a public iCal link (no key file needed);
+    - GOOGLE_OPERATIONS_CALENDAR_ID: read them through the API (needs the service-account key);
+    - GOOGLE_MAINTENANCE_CALENDAR_ID: publish maintenance to a calendar (needs the service-account key).
+    {'ready': bool, 'problems': [...], 'started': any Google setting present, 'account_email', 'maintenance_calendar',
+     'operations_calendar' (the id, or a label for a public link: the link itself is never shown)}
     """
     path = config.google_service_account_file()
     maint, ops = config.google_maintenance_calendar_id(), config.google_operations_calendar_id()
+    ics_url = config.google_operations_ics_url()
+    needs_key = bool(maint or ops)
     problems, email = [], None
-    started = bool(path or maint or ops)
-    if not path:
-        problems.append('GOOGLE_SERVICE_ACCOUNT_FILE is not set.')
-    elif not os.path.isfile(path):
-        problems.append(f'The key file {path} was not found.')
-    else:
-        try:
-            with open(path, encoding='utf-8') as fh:
-                data = json.load(fh)
-            email = data.get('client_email')
-            if data.get('type') != 'service_account' or not email or not data.get('private_key'):
-                problems.append('The key file is not a Google service-account key.')
-        except (OSError, ValueError):
-            problems.append('The key file could not be read as JSON.')
-    if not maint and not ops:
-        problems.append('Set GOOGLE_OPERATIONS_CALENDAR_ID (to read WDOD events) and/or GOOGLE_MAINTENANCE_CALENDAR_ID (to publish maintenance).')
+    started = bool(path or maint or ops or ics_url)
+    if needs_key or path:
+        if not path:
+            problems.append('GOOGLE_SERVICE_ACCOUNT_FILE is not set (needed to use a calendar ID).')
+        elif not os.path.isfile(path):
+            problems.append(f'The key file {path} was not found.')
+        else:
+            try:
+                with open(path, encoding='utf-8') as fh:
+                    data = json.load(fh)
+                email = data.get('client_email')
+                if data.get('type') != 'service_account' or not email or not data.get('private_key'):
+                    problems.append('The key file is not a Google service-account key.')
+            except (OSError, ValueError):
+                problems.append('The key file could not be read as JSON.')
+    if ics_url and not ics_url.lower().startswith('https://'):
+        problems.append('GOOGLE_OPERATIONS_ICS_URL must start with https://')
+    if ics_url and ops:
+        problems.append('Set either GOOGLE_OPERATIONS_ICS_URL or GOOGLE_OPERATIONS_CALENDAR_ID, not both.')
+    if not (maint or ops or ics_url):
+        problems.append('Set GOOGLE_OPERATIONS_ICS_URL (a public link) or GOOGLE_OPERATIONS_CALENDAR_ID (to read WDOD events), '
+                        'and/or GOOGLE_MAINTENANCE_CALENDAR_ID (to publish maintenance).')
     if maint and ops and maint == ops:
         problems.append('The maintenance and operations calendars must be two different calendars.')
     return {'ready': not problems, 'problems': problems, 'started': started, 'account_email': email,
-            'maintenance_calendar': maint, 'operations_calendar': ops}
+            'maintenance_calendar': maint, 'operations_calendar': ops or ('Public iCal link' if ics_url else '')}
 
 
 class GoogleCalendar:
@@ -141,19 +152,100 @@ class GoogleCalendar:
                 return out
 
 
+class IcsCalendar:
+    """
+    Reads a public iCal link and returns events in the same shape as the Google API, so the sync code is shared.
+    No login and no key: the calendar must be public. Google caches public links, so changes can take hours to show.
+    """
+    MAX_BYTES = 10 * 1024 * 1024
+
+    def __init__(self, url, session=None):
+        self.url, self._session = url, session
+
+    def _fetch(self):
+        import requests
+        try:
+            response = (self._session or requests).get(self.url, timeout=TIMEOUT, stream=False,
+                                                         headers={'Accept': 'text/calendar'})
+        except requests.RequestException as exc:
+            raise GoogleError(f'Could not reach the calendar link: {exc}', retryable=True)
+        status = response.status_code
+        if status in (403, 404, 410):
+            raise GoogleError(f'The calendar link answered {status}: check that the calendar is public and the link is right.', status=status)
+        if status >= 400:
+            raise GoogleError(f'The calendar link answered {status}.', status=status, retryable=status in (408, 429) or status >= 500)
+        content = response.content
+        if len(content) > self.MAX_BYTES:
+            raise GoogleError('The calendar link returned more than 10 MB.')
+        return content
+
+    def list_events(self, time_min, time_max):
+        """Events overlapping [time_min, time_max] (UTC ISO strings), repeating events expanded."""
+        import datetime as dt
+        import icalendar
+        import recurring_ical_events
+        body = self._fetch()
+        if b'BEGIN:VCALENDAR' not in body[:2048]:
+            raise GoogleError('The link did not return a calendar (is it the public iCal address?).')
+        try:
+            cal = icalendar.Calendar.from_ical(body)
+            lo = dt.datetime.fromisoformat(time_min.replace('Z', '+00:00'))
+            hi = dt.datetime.fromisoformat(time_max.replace('Z', '+00:00'))
+            found = recurring_ical_events.of(cal).between(lo, hi)
+        except Exception as exc:                      # a malformed calendar: say so instead of crashing the sync
+            raise GoogleError(f'The calendar could not be read: {exc}')
+        out = []
+        for item in found:
+            event = self._convert(item)
+            if event:
+                out.append(event)
+        return out
+
+    @staticmethod
+    def _convert(item):
+        import datetime as dt
+
+        def part(value):
+            if isinstance(value, dt.datetime):
+                return {'dateTime': value.isoformat()}
+            return {'date': value.isoformat()}
+
+        try:
+            start, end = item.start, item.end
+            uid = str(item.get('UID') or '')
+            if not uid:
+                return None
+        except Exception:
+            return None
+        event = {'id': f'{uid}@{start.isoformat()}', 'summary': str(item.get('SUMMARY') or ''),
+                 'location': str(item.get('LOCATION') or ''), 'description': str(item.get('DESCRIPTION') or ''),
+                 'start': part(start), 'end': part(end)}
+        if str(item.get('STATUS') or '').upper() == 'CANCELLED':
+            event['status'] = 'cancelled'
+        if str(item.get('TRANSP') or '').upper() == 'TRANSPARENT':
+            event['transparency'] = 'transparent'
+        return event
+
+
 def from_env():
     """(maintenance_client or None, operations_client or None) from the environment, or None when not configured or it fails."""
     conf = configuration()
     if not conf['ready']:
         return None
-    try:
-        from google.auth.transport.requests import AuthorizedSession
-        from google.oauth2 import service_account
-        credentials = service_account.Credentials.from_service_account_file(
-            config.google_service_account_file(), scopes=[SCOPE])
-        session = AuthorizedSession(credentials)
-    except Exception as exc:                            # a library or key problem: stay off, say why in the log
-        logger.error('Google Calendar sync is off: %s', exc)
-        return None
-    make = lambda cid: GoogleCalendar(session, cid) if cid else None
-    return make(conf['maintenance_calendar']), make(conf['operations_calendar'])
+    ics_url = config.google_operations_ics_url()
+    ops = IcsCalendar(ics_url) if ics_url else None
+    maint_id, ops_id = conf['maintenance_calendar'], (None if ics_url else conf['operations_calendar'])
+    maint = None
+    if maint_id or ops_id:                                  # only calendar IDs need the service-account key
+        try:
+            from google.auth.transport.requests import AuthorizedSession
+            from google.oauth2 import service_account
+            credentials = service_account.Credentials.from_service_account_file(
+                config.google_service_account_file(), scopes=[SCOPE])
+            session = AuthorizedSession(credentials)
+        except Exception as exc:                            # a library or key problem: stay off, say why in the log
+            logger.error('Google Calendar sync is off: %s', exc)
+            return None
+        maint = GoogleCalendar(session, maint_id) if maint_id else None
+        ops = GoogleCalendar(session, ops_id) if ops_id else ops
+    return maint, ops

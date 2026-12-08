@@ -42,7 +42,7 @@ export default function GoogleCalendar() {
 
       <Card title="Connection" actions={<Badge variant={state[1]}>{state[0]}</Badge>}>
         <dl>
-          <Row label="Service account">{data.account_email || <span className="text-gray-500">Not found. Add the key file (see the steps below).</span>}</Row>
+          <Row label="Service account">{data.account_email || <span className="text-gray-500">{data.operations_calendar === "Public iCal link" && !data.maintenance_calendar ? "Not needed: reading a public link" : "Not found. Add the key file (see the steps below)."}</span>}</Row>
           <Row label="Maintenance calendar">{data.maintenance_calendar || <span className="text-gray-500">Not set: nothing is published to Google (optional)</span>}{data.maintenance_calendar && <span className="text-gray-500"> (written to)</span>}</Row>
           <Row label="Operations calendar">{data.operations_calendar || <span className="text-gray-500">Not set: WDOD events are not read from Google</span>}{data.operations_calendar && <span className="text-gray-500"> (read only)</span>}</Row>
           <Row label="Last sync">{data.last_run_at ? fmt.when(data.last_run_at) : "never"}{data.last_ok_at && data.last_ok_at !== data.last_run_at ? ` (last success ${fmt.when(data.last_ok_at)})` : ""}</Row>
@@ -83,6 +83,7 @@ export default function GoogleCalendar() {
 
       <Card title="Set it up (once)">
         <ol className="list-decimal pl-5 space-y-1 text-sm text-gray-800">
+          <li><b>Simplest (read only):</b> if you only have WDOD's public calendar link, set <code>GOOGLE_OPERATIONS_ICS_URL</code> in <code>.env</code> to its public iCal address and restart. No key file is needed; steps 1-5 below are then not required. Google refreshes public links slowly (up to a few hours).</li>
           <li>In Google Cloud, create a project, enable the <b>Google Calendar API</b>, create a <b>service account</b> and download its <b>JSON key</b>.</li>
           <li>Save the key as <code>secrets/google-service-account.json</code> next to <code>docker-compose.yml</code> (it is never committed).</li>
           <li>Share WDOD's <b>operations</b> calendar with the service account's email with <b>See all event details</b> (this is how clash checks see WDOD's events).</li>
