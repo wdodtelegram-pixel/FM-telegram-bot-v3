@@ -8,6 +8,7 @@ text escaped, lines folded at 75 octets, stable UIDs.
 """
 
 import datetime
+import hashlib
 import hmac
 import secrets
 from zoneinfo import ZoneInfo
@@ -90,7 +91,7 @@ def build_feed(today=None, now=None):
              'METHOD:PUBLISH', 'X-WR-CALNAME:FM Control maintenance']
     for item in sorted(calendar_sync.desired_events(today), key=lambda d: d.ref):
         event = item.payload
-        lines += ['BEGIN:VEVENT', f'UID:{_uid(item.ref)}', f'DTSTAMP:{now.strftime("%Y%m%dT%H%M%SZ")}']
+        lines += ['BEGIN:VEVENT', f'UID:{_uid(item.ref)}', 'DTSTAMP:@@STAMP@@']
         if 'dateTime' in event['start']:
             lines += [f'DTSTART:{_utc(datetime.datetime.fromisoformat(event["start"]["dateTime"]), tz)}',
                       f'DTEND:{_utc(datetime.datetime.fromisoformat(event["end"]["dateTime"]), tz)}']
@@ -102,4 +103,22 @@ def build_feed(today=None, now=None):
             lines.append(f'LOCATION:{escape(event["location"])}')
         lines += [f'DESCRIPTION:{escape(event["description"])}', 'STATUS:CONFIRMED', 'END:VEVENT']
     lines.append('END:VCALENDAR')
-    return CRLF.join(fold(line) for line in lines) + CRLF
+    body = CRLF.join(fold(line) for line in lines) + CRLF
+    return body.replace('@@STAMP@@', _stamp(hashlib.sha256(body.encode('utf-8')).hexdigest(), now))
+
+
+def _stamp(digest, now):
+    """
+    DTSTAMP changes only when the feed's content does. A fresh "now" on every fetch makes some apps think
+    every event changed on every refresh. The stamp is remembered with the content digest it belongs to.
+    """
+    row = AppSetting.query.get('ics_stamp')
+    if row is not None and row.value.startswith(digest + '|'):
+        return row.value.split('|', 1)[1]
+    stamp = now.strftime('%Y%m%dT%H%M%SZ')
+    if row is None:
+        db.session.add(AppSetting(key='ics_stamp', value=f'{digest}|{stamp}'))
+    else:
+        row.value, row.updated_at = f'{digest}|{stamp}', datetime.datetime.utcnow()
+    db.session.commit()
+    return stamp

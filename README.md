@@ -258,9 +258,9 @@ day (for example a 2-day job) keep their start time and duration. Recommendation
 
 ## Google Calendar
 
-Optional, and switched off until you add a key. Three things happen once it is on, all by the bot (the website never talks to Google):
+Optional, and switched off until you add a key. Three things can happen once it is on, all by the bot (the website never talks to Google):
 
-1. **Push (maintenance → Google).** Every scheduled item and major project is written to one Google calendar, the **maintenance calendar**. Titles look
+1. **Push (maintenance → Google), optional.** Skip it if maintenance only comes from a CSV: leave `GOOGLE_MAINTENANCE_CALENDAR_ID` empty and nothing is published. Otherwise every scheduled item and major project is written to one Google calendar, the **maintenance calendar**. Titles look
    like `[ACMV] Check belts`, `[DONE] [ACMV] Check belts` once ticked Done, and `[MAJOR] Chiller replacement`; the location is the building, place and
    zone; the description holds the ref, frequency and assignee. It is **one way**: anything you edit inside Google is overwritten on the next sync.
    Done items stay for a year; not-done items that are overdue are pushed only if their date was in the last 30 days; nothing more than about 13 months
@@ -308,15 +308,15 @@ You need a Google account that can create a Google Cloud project, and edit acces
    Copy its `client_email` (looks like `fm-control@your-project.iam.gserviceaccount.com`).
 4. Put the file at `secrets/google-service-account.json` next to `docker-compose.yml` (create the `secrets` folder). The folder is git-ignored and
    excluded from the images: **never commit it, email it or upload it to the website.**
-5. In Google Calendar create a new calendar called *FM maintenance*. *Settings and sharing → Share with specific people* → add the service account's
+5. *Optional (only to publish the schedule to Google).* In Google Calendar create a new calendar called *FM maintenance*. *Settings and sharing → Share with specific people* → add the service account's
    email with **Make changes to events**. Under *Integrate calendar* copy the **Calendar ID**.
 6. Open WDOD's operations calendar → *Settings and sharing → Share with specific people* → add the same email with **See all event details**.
-   Copy that calendar's **Calendar ID** too. (The two must be different calendars.)
+   Copy that calendar's **Calendar ID** too. (If you use both, they must be different calendars.)
 7. In `.env` set:
    ```
    GOOGLE_SERVICE_ACCOUNT_FILE=/secrets/google-service-account.json
-   GOOGLE_MAINTENANCE_CALENDAR_ID=<the FM maintenance calendar ID>
    GOOGLE_OPERATIONS_CALENDAR_ID=<the operations calendar ID>
+   GOOGLE_MAINTENANCE_CALENDAR_ID=<the FM maintenance calendar ID, or leave this line out>
    ```
    then restart (run the Start script again, or `docker compose up -d`).
 8. Open the website → **Google Calendar**. It should say *Connected* within a minute and show the service-account email and the counts.
@@ -337,7 +337,7 @@ You need a Google account that can create a Google Cloud project, and edit acces
 
 Limits, stated plainly: only tested here against a simulated Google, never the real one; Google's API quota applies (50 writes per cycle at most); the
 subscribed `.ics` link lags in Google; a recurring maintenance item is one event for its next date, not a Google recurrence series; all-day operations
-events block the whole day.
+events block the whole day. Events on the operations calendar that are marked *free*, out-of-office, focus time, working location or birthdays, or that the calendar owner declined, are ignored. The feed link contains its key, so it shows in web-server logs: treat logs as sensitive too.
 
 ## The website
 

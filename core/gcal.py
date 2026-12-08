@@ -33,12 +33,14 @@ class GoogleError(Exception):
 
 def configuration():
     """
-    What is configured, without touching the network:
-    {'ready': bool, 'problems': [...], 'account_email': str|None, 'maintenance_calendar': str, 'operations_calendar': str}
+    What is configured, without touching the network. Both calendars are optional (at least one is needed):
+    without a maintenance calendar nothing is pushed to Google (maintenance comes from CSV); without an operations
+    calendar nothing is read. {'ready': bool, 'problems': [...], 'started': any Google setting present, 'account_email', ...}
     """
     path = config.google_service_account_file()
     maint, ops = config.google_maintenance_calendar_id(), config.google_operations_calendar_id()
     problems, email = [], None
+    started = bool(path or maint or ops)
     if not path:
         problems.append('GOOGLE_SERVICE_ACCOUNT_FILE is not set.')
     elif not os.path.isfile(path):
@@ -52,13 +54,11 @@ def configuration():
                 problems.append('The key file is not a Google service-account key.')
         except (OSError, ValueError):
             problems.append('The key file could not be read as JSON.')
-    if not maint:
-        problems.append('GOOGLE_MAINTENANCE_CALENDAR_ID is not set.')
-    if not ops:
-        problems.append('GOOGLE_OPERATIONS_CALENDAR_ID is not set.')
+    if not maint and not ops:
+        problems.append('Set GOOGLE_OPERATIONS_CALENDAR_ID (to read WDOD events) and/or GOOGLE_MAINTENANCE_CALENDAR_ID (to publish maintenance).')
     if maint and ops and maint == ops:
         problems.append('The maintenance and operations calendars must be two different calendars.')
-    return {'ready': not problems, 'problems': problems, 'account_email': email,
+    return {'ready': not problems, 'problems': problems, 'started': started, 'account_email': email,
             'maintenance_calendar': maint, 'operations_calendar': ops}
 
 
@@ -142,7 +142,7 @@ class GoogleCalendar:
 
 
 def from_env():
-    """(maintenance_client, operations_client) from the environment, or None when it is not configured or fails."""
+    """(maintenance_client or None, operations_client or None) from the environment, or None when not configured or it fails."""
     conf = configuration()
     if not conf['ready']:
         return None
@@ -155,5 +155,5 @@ def from_env():
     except Exception as exc:                            # a library or key problem: stay off, say why in the log
         logger.error('Google Calendar sync is off: %s', exc)
         return None
-    return (GoogleCalendar(session, conf['maintenance_calendar']),
-            GoogleCalendar(session, conf['operations_calendar']))
+    make = lambda cid: GoogleCalendar(session, cid) if cid else None
+    return make(conf['maintenance_calendar']), make(conf['operations_calendar'])
