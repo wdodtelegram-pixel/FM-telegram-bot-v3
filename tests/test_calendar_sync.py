@@ -289,7 +289,7 @@ def test_configuration_reports_every_problem_and_never_reads_the_network(tmp_pat
     for k in ('GOOGLE_SERVICE_ACCOUNT_FILE', 'GOOGLE_MAINTENANCE_CALENDAR_ID', 'GOOGLE_OPERATIONS_CALENDAR_ID'):
         monkeypatch.delenv(k, raising=False)
     c = gcal.configuration()
-    assert not c['ready'] and len(c['problems']) == 3 and gcal.from_env() is None
+    assert not c['ready'] and len(c['problems']) == 2 and not c['started'] and gcal.from_env() is None
     monkeypatch.setenv('GOOGLE_SERVICE_ACCOUNT_FILE', str(tmp_path / 'missing.json'))
     assert 'was not found' in gcal.configuration()['problems'][0]
     key = tmp_path / 'k.json'; key.write_text('not json')
@@ -303,6 +303,9 @@ def test_configuration_reports_every_problem_and_never_reads_the_network(tmp_pat
     assert c['account_email'] == 'sa@x.iam' and 'two different calendars' in c['problems'][0]
     monkeypatch.setenv('GOOGLE_OPERATIONS_CALENDAR_ID', 'ops@g')
     assert gcal.configuration()['ready']
+    monkeypatch.delenv('GOOGLE_MAINTENANCE_CALENDAR_ID')                  # read-only mode is fine
+    c = gcal.configuration()
+    assert c['ready'] and c['maintenance_calendar'] == '' and c['started']
 
 
 # --- .ics -------------------------------------------------------------------------------------------------
@@ -419,3 +422,52 @@ def test_rest_client_treats_network_failures_as_retryable():
 def test_a_non_404_delete_error_is_raised():
     with pytest.raises(GoogleError):
         GoogleCalendar(FakeSession(resp(403, {'error': {'message': 'no'}})), 'c@g').delete('x')
+
+
+# --- read-only mode, ignored event kinds, status reasons, stable feed stamp -----------------------------------------
+def test_without_a_maintenance_calendar_nothing_is_pushed_but_operations_are_read(session, clean):
+    _job(session, 'A1', at(3))
+    ops = FakeCalendar(); ops.read_items = [_raw('g1', summary='Fire drill')]
+    out = cs.run_sync(None, ops, TODAY, NOW)
+    assert out['created'] == 0 and out['operations_read'] == 1 and out['last_error'] is None and out['last_ok_at']
+
+
+def test_without_an_operations_calendar_maintenance_is_pushed_but_nothing_is_read(session, clean):
+    _job(session, 'A1', at(3))
+    out = cs.run_sync(FakeCalendar(), None, TODAY, NOW)
+    assert out['created'] == 1 and out['operations_read'] == 0
+
+
+def test_events_that_do_not_occupy_the_site_are_ignored(session, clean):
+    cal = FakeCalendar()
+    cal.read_items = [_raw('ok'), _raw('ooo', eventType='outOfOffice'), _raw('focus', eventType='focusTime'),
+                      _raw('wl', eventType='workingLocation'), _raw('free', transparency='transparent'),
+                      _raw('no', attendees=[{'self': True, 'responseStatus': 'declined'}]),
+                      _raw('yes', attendees=[{'self': True, 'responseStatus': 'accepted'}, {'responseStatus': 'declined'}])]
+    r = cs.read_operations(cal, TODAY)
+    assert r['read'] == 2 and sorted(e.external_id for e in OperationalEvent.query.filter_by(source='google')) == ['ok', 'yes']
+
+
+def test_an_ignored_event_that_was_read_before_is_removed(session, clean):
+    cal = FakeCalendar(); cal.read_items = [_raw('g1')]
+    cs.read_operations(cal, TODAY)
+    cal.read_items = [_raw('g1', transparency='transparent')]
+    assert cs.read_operations(cal, TODAY)['removed'] == 1 and OperationalEvent.query.count() == 0
+
+
+def test_a_half_finished_setup_shows_why_and_an_empty_one_says_nothing(session, clean):
+    cs.record_configuration({'ready': False, 'started': False, 'problems': ['x']})
+    assert cs.status_dict()['last_error'] is None
+    cs.record_configuration({'ready': False, 'started': True, 'problems': ['The key file /s/k.json was not found.', 'b']})
+    assert cs.status_dict()['last_error'] == 'The key file /s/k.json was not found.; b'
+    cs.record_configuration({'ready': True, 'started': True, 'problems': []})
+    assert cs.status_dict()['last_error'] is None                          # fixed before the first sync
+
+
+def test_feed_is_identical_between_fetches_until_the_data_changes(session, clean):
+    _job(session, 'A1', at(3)); session.commit()
+    first = ics.build_feed(TODAY, NOW)
+    assert ics.build_feed(TODAY, NOW + D(minutes=30)) == first
+    _job(session, 'A2', at(4)); session.commit()
+    later = ics.build_feed(TODAY, NOW + D(minutes=60))
+    assert later != first and 'DTSTAMP:20261203T100000Z' in later and 'DTSTAMP:' in first

@@ -210,6 +210,16 @@ def _when(obj, tz):
     return datetime.datetime.combine(datetime.date.fromisoformat(obj['date']), datetime.time()), True
 
 
+def _blocks_time(raw):
+    """False for events that do not occupy the site: out of office, focus time, working location, birthdays,
+    events shown as free, and ones the calendar owner declined."""
+    if raw.get('eventType', 'default') != 'default':
+        return False
+    if raw.get('transparency') == 'transparent':
+        return False
+    return not any(a.get('self') and a.get('responseStatus') == 'declined' for a in raw.get('attendees') or [])
+
+
 def read_operations(client, today=None):
     """Read the operations calendar into operational_events. Returns {'read': n, 'removed': n, 'errors': [...]}."""
     today = today or config.today()
@@ -226,7 +236,7 @@ def read_operations(client, today=None):
 
     seen = set()
     for raw in events:
-        if raw.get('status') == 'cancelled' or not raw.get('id'):
+        if raw.get('status') == 'cancelled' or not raw.get('id') or not _blocks_time(raw):
             continue
         try:
             start, all_day = _when(raw['start'], tz)
@@ -279,8 +289,11 @@ def record_configuration(conf):
     row.account_email = conf.get('account_email')
     row.maintenance_calendar = conf.get('maintenance_calendar') or None
     row.operations_calendar = conf.get('operations_calendar') or None
-    if not conf['ready'] and conf['problems']:
-        row.last_error = None
+    if not conf['ready']:
+        # Say why, but only once somebody has started setting it up (an all-empty config is simply "off").
+        row.last_error = '; '.join(conf['problems'])[:2000] if conf.get('started') else None
+    elif row.last_run_at is None:
+        row.last_error = None                                      # an earlier set-up problem is fixed
     db.session.commit()
 
 
@@ -302,8 +315,8 @@ def run_sync(maintenance_client, operations_client, today=None, now=None, max_wr
     row = get_status()
     row.last_run_at = now
     db.session.commit()
-    pushed = reconcile(maintenance_client, today, max_writes)
-    read = read_operations(operations_client, today)
+    pushed = reconcile(maintenance_client, today, max_writes) if maintenance_client is not None else _empty_result()
+    read = read_operations(operations_client, today) if operations_client is not None else {'read': 0, 'removed': 0, 'errors': []}
     errors = pushed['errors'] + read['errors']
     row = get_status()
     row.created, row.updated, row.deleted = pushed['created'], pushed['updated'], pushed['deleted']
