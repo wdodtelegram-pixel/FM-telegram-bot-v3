@@ -365,7 +365,7 @@ Master control only (Vite · React · Tailwind, the BMS design tokens and conven
 | Dashboard | counts across the stores; per-equipment-type table |
 | Scheduled & events | filter by type (incl. Event and switched-off trades), Done/overdue, zone, dates, search; a **Done checkbox** on every row; paging; **Edit** any field, **assign** to a person, **delete**; **New item**; **CSV import** with a *check first* dry run and per-line skip reasons. An item with defect reports linked to it cannot be deleted (tick it Done, or deal with the reports first) |
 | Major maintenance | list with phase badges (ongoing / upcoming / finished); filter by phase, building, search; **New project**, **Edit** (all fields, assignee), **delete**, **CSV import** with *check first*. The dashboard has a Major maintenance card |
-| Review dates | recommended dates waiting for WDOD: current dates, clashes, three recommended slots (or your own), **Accept** / **Reject**; bulk *Recommend dates*; a count in the nav |
+| Review dates | recommended dates waiting for WDOD: current dates, clashes, three recommended slots (or your own), **Accept** / **Reject**; bulk *Recommend dates*; a count in the nav; a **Highlight clashes** filter (clash type, building, time of day, date range, text) that highlights matching items and dims the rest, or shows only the matches |
 | Operations calendar | WDOD's own events: list, add, edit, delete, **CSV import** (check first), matched to buildings; site-wide badge |
 | Google Calendar | connection status, last sync and counts, **Sync now**, the read-only `.ics` link with **Copy** and **Generate a new link**, and the setup steps |
 | Buildings | names and **aliases** used to match operations events to buildings |
