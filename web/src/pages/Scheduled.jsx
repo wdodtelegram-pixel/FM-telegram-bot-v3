@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { CalendarSearch, Pencil, Plus, TriangleAlert, Upload } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import { Badge, Button, Card, ErrorBox, Input, Modal, Pagination, Select, Spinner, Table, Td, Textarea, Th, useToast } from "../components/ui";
@@ -129,7 +130,8 @@ function EditModal({ item, types, onClose, onDone }) {
 }
 
 export default function Scheduled() {
-  const [filters, setFilters] = useState({ type: "", show: "", zone: "", q: "", from: "", to: "" });
+  const [urlParams] = useSearchParams();             // e.g. /scheduled?q=LS-001-202612 from the Landscaping grid
+  const [filters, setFilters] = useState({ type: "", show: "", zone: "", q: urlParams.get("q") || "", from: "", to: "" });
   const [page, setPage] = useState(1);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState(undefined);      // undefined = closed, null = new, an item = edit

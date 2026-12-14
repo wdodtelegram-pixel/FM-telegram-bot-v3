@@ -23,7 +23,7 @@ def scheduled(job):
     return {
         'id': job.id, 'job_ref': job.job_ref, 'type': etype(t), 'category': job.category,
         'description': job.description, 'location': job.location,
-        'frequency': job.frequency, 'zone': job.zone, 'building': job.building.name if job.building else None,
+        'frequency': job.frequency, 'zone': job.zone, 'area': job.landscape_area.name if job.landscape_area else None, 'building': job.building.name if job.building else None,
         'starts_at': iso(job.starts_at), 'ends_at': iso(job.ends_at),
         'estimated_completion': iso(job.estimated_completion), 'due_date': iso(job.due_date),
         'overdue': bool(not job.done and job.due_date and job.due_date < config.today()),

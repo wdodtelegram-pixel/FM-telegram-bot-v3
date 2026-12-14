@@ -215,3 +215,25 @@ def test_0014_adds_google_columns_and_tables_and_reverses(scratch_db):
     assert not {'calendar_sync_status', 'app_settings'} & set(insp.get_table_names())
     assert 'google_event_id' not in {c['name'] for c in insp.get_columns('maintenance_jobs')}
     assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
+
+
+def test_0015_adds_landscape_areas_and_the_visit_link_and_reverses(scratch_db):
+    assert alembic(scratch_db, 'upgrade', '0014').returncode == 0
+    assert 'landscape_areas' not in inspect(create_engine(scratch_db)).get_table_names()
+    r = alembic(scratch_db, 'upgrade', 'head')
+    assert r.returncode == 0, r.stderr
+    insp = inspect(create_engine(scratch_db))
+    assert 'landscape_areas' in insp.get_table_names() and 'landscape_area_id' in {c['name'] for c in insp.get_columns('maintenance_jobs')}
+    from sqlalchemy.exc import IntegrityError
+    with create_engine(scratch_db).begin() as c:
+        c.execute(text("INSERT INTO landscape_areas (zone, name, week) VALUES (1, 'A', 1)"))
+    for bad in ("INSERT INTO landscape_areas (zone, name, week) VALUES (9, 'B', 1)",
+                "INSERT INTO landscape_areas (zone, name, week) VALUES (1, 'C', 9)",
+                "INSERT INTO landscape_areas (zone, name, week) VALUES (1, 'A', 2)"):
+        with pytest.raises(IntegrityError):
+            with create_engine(scratch_db).begin() as c:
+                c.execute(text(bad))
+    assert alembic(scratch_db, 'downgrade', '0014').returncode == 0
+    insp = inspect(create_engine(scratch_db))
+    assert 'landscape_areas' not in insp.get_table_names() and 'landscape_area_id' not in {c['name'] for c in insp.get_columns('maintenance_jobs')}
+    assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
