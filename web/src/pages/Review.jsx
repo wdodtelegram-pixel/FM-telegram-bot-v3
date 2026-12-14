@@ -4,9 +4,36 @@ import { Badge, Button, Card, ErrorBox, Input, Pagination, Select, Spinner, useT
 import { kindLabel } from "../components/ClashModal";
 import { fmt, useApi } from "../hooks";
 
+const BANDS = { morning: [0, 720], afternoon: [720, 1020], evening: [1020, 1440] };
+const NO_FILTER = { mode: "highlight", kind: "", building: "", from: "", to: "", band: "", text: "" };
+const isActive = (f) => !!(f.kind || f.building || f.from || f.to || f.band || f.text.trim());
+const minutes = (iso) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
+
+/** Does one clash meet every criterion that is set? Place = building, date = the days it covers, time = part of the day. */
+function clashMatches(c, p, f) {
+  if (f.kind === "same_building" && (c.kind !== "operation" || c.site_wide)) return false;
+  if (f.kind === "site_wide" && !(c.kind === "operation" && c.site_wide)) return false;
+  if (f.kind === "double_booking" && c.kind !== "double_booking") return false;
+  if (f.building && (c.building || p.job.building) !== f.building) return false;
+  const d1 = c.starts_at.slice(0, 10), d2 = c.ends_at.slice(0, 10);
+  if (f.from && d2 < f.from) return false;
+  if (f.to && d1 > f.to) return false;
+  if (f.band) {
+    const [lo, hi] = BANDS[f.band];
+    const sameDay = d1 === d2;
+    if (sameDay && !(minutes(c.starts_at) < hi && minutes(c.ends_at) > lo)) return false;   // a multi-day clash covers every part of the day
+  }
+  const q = f.text.trim().toLowerCase();
+  if (q && !`${c.title} ${c.location || ""} ${c.building || ""}`.toLowerCase().includes(q)) return false;
+  return true;
+}
+
+/** Which of an item's clashes match (all of them when no criterion is set: "highlight every clash"). */
+const matchingClashes = (p, f) => p.clashes.map((c, i) => (clashMatches(c, p, f) ? i : -1)).filter((i) => i >= 0);
+
 const range = (a, b) => `${fmt.when(a)} → ${b ? fmt.when(b) : "…"}`;
 
-function ProposalCard({ p, onDone }) {
+function ProposalCard({ p, onDone, hits, dim }) {
   const [choice, setChoice] = useState(0);
   const [custom, setCustom] = useState("");
   const [error, setError] = useState("");
@@ -27,9 +54,11 @@ function ProposalCard({ p, onDone }) {
   };
 
   return (
+    <div className={`rounded-lg transition-opacity ${hits?.length ? "ring-2 ring-amber-400" : ""} ${dim ? "opacity-50" : ""}`} data-highlighted={hits?.length ? "true" : "false"}>
     <Card>
       <div className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
+          {hits?.length > 0 && <Badge variant="high">Matches filter</Badge>}
           <span className="font-mono text-xs">{p.job.job_ref}</span><b>{p.job.description}</b>
           <span className="text-gray-600">{p.job.location}{p.job.building ? ` · ${p.job.building}` : ""}{p.job.zone ? ` · Zone ${p.job.zone}` : ""}</span>
           {!pending && <Badge variant={p.state === "accepted" ? "reviewed" : "default"}>{p.state}</Badge>}
@@ -38,7 +67,7 @@ function ProposalCard({ p, onDone }) {
         {p.clashes.length > 0 ? (
           <ul className="space-y-1">
             {p.clashes.map((c, i) => (
-              <li key={i} className="rounded border border-red-200 bg-red-50 px-3 py-2">
+              <li key={i} className={`rounded border px-3 py-2 ${hits?.includes(i) ? "border-amber-500 bg-amber-100 font-medium" : "border-red-200 bg-red-50"}`}>
                 <b>{c.title}</b> <Badge variant="high">{kindLabel(c)}</Badge>
                 <span className="text-gray-700"> {range(c.starts_at, c.ends_at)}</span>
               </li>
@@ -69,6 +98,47 @@ function ProposalCard({ p, onDone }) {
         )}
       </div>
     </Card>
+    </div>
+  );
+}
+
+function FilterBar({ f, set, buildings, shown, total }) {
+  const on = isActive(f);
+  return (
+    <Card title="Highlight clashes">
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Select label="Clash type" value={f.kind} onChange={(e) => set({ kind: e.target.value })}>
+            <option value="">Any clash</option>
+            <option value="same_building">Event in the same building (place)</option>
+            <option value="site_wide">Site-wide event</option>
+            <option value="double_booking">Double booking (same trade and building)</option>
+          </Select>
+          <Select label="Building / place" value={f.building} onChange={(e) => set({ building: e.target.value })}>
+            <option value="">Any building</option>
+            {buildings.map((b) => <option key={b} value={b}>{b}</option>)}
+          </Select>
+          <Select label="Time of day" value={f.band} onChange={(e) => set({ band: e.target.value })}>
+            <option value="">Any time</option>
+            <option value="morning">Morning (before 12:00)</option>
+            <option value="afternoon">Afternoon (12:00-17:00)</option>
+            <option value="evening">Evening and night (after 17:00)</option>
+          </Select>
+          <Input label="Clash text (event, place)" value={f.text} onChange={(e) => set({ text: e.target.value })} placeholder="e.g. fire drill" />
+          <Input label="Clash on or after" type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} />
+          <Input label="Clash on or before" type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <fieldset className="flex items-center gap-3">
+            <legend className="sr-only">How to show matches</legend>
+            <label className="flex items-center gap-1"><input type="radio" name="clash-mode" checked={f.mode === "highlight"} onChange={() => set({ mode: "highlight" })} /> Highlight matches</label>
+            <label className="flex items-center gap-1"><input type="radio" name="clash-mode" checked={f.mode === "only"} onChange={() => set({ mode: "only" })} /> Show only matches</label>
+          </fieldset>
+          <span className="text-gray-700" aria-live="polite">{on ? `${shown} of ${total} item(s) match` : `${shown} of ${total} item(s) have a clash (highlighted)`}</span>
+          {on && <Button variant="ghost" onClick={() => set({ ...NO_FILTER, mode: f.mode })}>Clear filters</Button>}
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -80,7 +150,13 @@ export default function Review() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const toast = useToast();
-  const { data, error: loadError, loading, reload } = useApi("/proposals", { ...(state ? { state } : {}), page });
+  const [filter, setFilter] = useState(NO_FILTER);
+  const set = (patch) => setFilter((f) => ({ ...f, ...patch }));
+  const { data, error: loadError, loading, reload } = useApi("/proposals", { ...(state ? { state } : {}), page, per_page: 100 });
+  const rows = (data?.items || []).map((p) => ({ p, hits: matchingClashes(p, filter) }));
+  const matched = rows.filter((r) => r.hits.length > 0);
+  const visible = filter.mode === "only" ? matched : rows;
+  const buildings = [...new Set((data?.items || []).flatMap((p) => [p.job.building, ...p.clashes.map((c) => c.building)]).filter(Boolean))].sort();
 
   const bulk = async () => {
     setBusy(true); setError("");
@@ -117,9 +193,11 @@ export default function Review() {
         </Select>
       </div>
       <ErrorBox>{loadError}</ErrorBox>
+      {data && data.items.length > 0 && <FilterBar f={filter} set={set} buildings={buildings} shown={matched.length} total={data.items.length} />}
       {loading && !data ? <Spinner /> : (
         <div className="space-y-3">
-          {data?.items.map((p) => <ProposalCard key={p.id} p={p} onDone={reload} />)}
+          {visible.map(({ p, hits }) => <ProposalCard key={p.id} p={p} onDone={reload} hits={hits} dim={filter.mode === "highlight" && isActive(filter) && hits.length === 0} />)}
+          {data && data.items.length > 0 && visible.length === 0 && <Card><p className="text-sm text-gray-600">No item matches these filters. Clear a filter to see them again.</p></Card>}
           {data?.items.length === 0 && <Card><p className="text-sm text-gray-600">{state === "pending" ? "Nothing is waiting for review. Use \"Recommend a date\" on a scheduled item, or the bulk button above." : "Nothing here."}</p></Card>}
           {data && <Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
         </div>
