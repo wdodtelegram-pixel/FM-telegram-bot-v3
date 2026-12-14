@@ -17,7 +17,7 @@ API created them, the bot must never try to).
 import datetime
 
 from sqlalchemy import (
-    BigInteger, Boolean, Column, Date, DateTime, Enum, ForeignKey, Integer, JSON,
+    BigInteger, Boolean, Column, Date, DateTime, Enum, Float, ForeignKey, Integer, JSON, LargeBinary,
     String, Text, UniqueConstraint, cast, func, text,
 )
 from sqlalchemy.orm import relationship
@@ -378,3 +378,31 @@ class LandscapeArea(Base):
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
 
     visits = relationship('MaintenanceJob', backref='landscape_area', foreign_keys='MaintenanceJob.landscape_area_id')
+
+
+class ZoneLayout(Base):
+    """The layout plan image of one landscaping zone (1-4). Stored in the database so it is backed up with everything else."""
+    __tablename__ = 'zone_layouts'
+    zone = Column(Integer, primary_key=True)
+    image = Column(LargeBinary, nullable=False)
+    mime = Column(String(32), nullable=False)
+    filename = Column(String(200), nullable=True)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+
+class LandscapePin(Base):
+    """A pin dropped on a zone's layout. x and y are fractions (0-1) of the image, so they survive zooming and resizing."""
+    __tablename__ = 'landscape_pins'
+    id = Column(Integer, primary_key=True)
+    zone = Column(Integer, nullable=False)
+    x = Column(Float, nullable=False)
+    y = Column(Float, nullable=False)
+    label = Column(String(120), nullable=False)
+    note = Column(String, nullable=True)
+    area_id = Column(Integer, ForeignKey('landscape_areas.id', ondelete='SET NULL'), nullable=True)
+    job_id = Column(Integer, ForeignKey('maintenance_jobs.id', ondelete='SET NULL'), nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    area = relationship('LandscapeArea')
+    job = relationship('MaintenanceJob')

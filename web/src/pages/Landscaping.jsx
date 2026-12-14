@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Pencil, Plus, Sprout, Upload } from "lucide-react";
+import { MapPin, Pencil, Plus, Sprout, Upload } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import { Button, Card, ErrorBox, Input, Modal, Select, Spinner, useToast } from "../components/ui";
 import CsvImportModal from "../components/CsvImport";
+import LayoutImport from "../components/LayoutImport";
+import ZoneMap, { PIN_COLOUR, pinState } from "../components/ZoneMap";
+import useBlobUrl from "../lib/useBlobUrl";
 import { fmt, useApi } from "../hooks";
 
 const ZONE_NAME = { 1: "Zone 1", 2: "Zone 2", 3: "Zone 3", 4: "Zone 4" };
@@ -168,14 +171,90 @@ function ZoneRows({ z, rows, months, colSpan, onEdit }) {
   );
 }
 
+function ZoneCard({ meta, areaCount, onOpen, onImport }) {
+  const image = useBlobUrl(meta.has_image ? `/landscaping/layouts/${meta.zone}/image` : null, meta.updated_at);
+  const { data } = useApi("/landscaping/pins", { zone: meta.zone });
+  return (
+    <Card title={`Zone ${meta.zone}`} actions={<span className="text-sm text-gray-600">{areaCount} area(s) · {meta.pin_count} pin(s)</span>}>
+      <div className="space-y-3">
+        {meta.has_image ? (
+          <button type="button" onClick={onOpen} aria-label={`Open the Zone ${meta.zone} map`} className="relative block w-full overflow-hidden rounded-md border border-gray-300 bg-gray-100 text-left">
+            {image ? <img src={image} alt={`Zone ${meta.zone} layout`} className="block h-56 w-full object-contain bg-white" /> : <div className="h-56 p-10"><Spinner /></div>}
+          </button>
+        ) : (
+          <button type="button" onClick={onImport} className="flex h-56 w-full flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed border-gray-300 bg-gray-50 text-gray-600 hover:border-gray-400">
+            <Upload size={26} /><span className="font-medium">No layout yet</span><span className="text-sm">Click to import the Zone {meta.zone} plan</span>
+          </button>
+        )}
+        {data?.items?.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 text-xs text-gray-700" aria-label="Pins in this zone">
+            {Object.entries(data.items.reduce((acc, p) => { const k = pinState(p); acc[k] = (acc[k] || 0) + 1; return acc; }, {})).map(([k, n]) => (
+              <span key={k} className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5"><MapPin size={12} fill={PIN_COLOUR[k]} color="#fff" /> {n} {k === "marker" ? "marker" : k}</span>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {meta.has_image && <Button onClick={onOpen}><MapPin size={16} /> Open map</Button>}
+          <Button variant="outline" onClick={onImport}><Upload size={16} /> {meta.has_image ? "Replace layout" : "Import layout"}</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function LayoutTab() {
+  const layouts = useApi("/landscaping/layouts");
+  const grid = useApi("/landscaping/areas", { start: thisMonth(), months: 1 });
+  const [open, setOpen] = useState(null);                  // the zone whose map is open
+  const [importing, setImporting] = useState(undefined);   // undefined closed, null all zones, a number one zone
+  const status = layouts.data?.zones;
+  const areas = grid.data?.areas || [];
+  const reload = () => layouts.reload();
+
+  if (open && status) {
+    const meta = status.find((z) => z.zone === open);
+    return (
+      <>
+        <ZoneMap zone={open} meta={meta} areas={areas.filter((a) => a.zone === open)} onBack={() => setOpen(null)} onImport={(z) => setImporting(z)} onChanged={reload} />
+        {importing !== undefined && <LayoutImport zone={importing} status={status} onClose={() => setImporting(undefined)} onDone={reload} />}
+      </>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-gray-600 flex-1 min-w-[16rem]">The four zones of the site. Import each zone's layout plan (a PDF or an image), open a zone's map and drop pins where an item or event is.</p>
+          <Button onClick={() => setImporting(null)}><Upload size={16} /> Import layouts (PDF or images)</Button>
+        </div>
+      </Card>
+      <ErrorBox>{layouts.error}</ErrorBox>
+      {!status ? <Spinner /> : (
+        <div className="grid gap-4 md:grid-cols-2" aria-label="Zones">
+          {status.map((meta) => <ZoneCard key={meta.zone} meta={meta} areaCount={areas.filter((a) => a.zone === meta.zone).length} onOpen={() => setOpen(meta.zone)} onImport={() => setImporting(meta.zone)} />)}
+        </div>
+      )}
+      {importing !== undefined && status && <LayoutImport zone={importing} status={status} onClose={() => setImporting(undefined)} onDone={reload} />}
+    </div>
+  );
+}
+
 export default function Landscaping() {
+  const [tab, setTab] = useState(() => (window.location.hash === "#schedule" ? "schedule" : "layout"));
+  const choose = (t) => { setTab(t); try { window.history.replaceState(null, "", `#${t}`); } catch { /* ignore */ } };
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Landscaping</h1>
-        <p className="text-sm text-gray-600">The areas in each of the four zones, when each is visited, and the monthly visits as scheduled items.</p>
+        <p className="text-sm text-gray-600">The four zones, where items and events are on each layout, and when each area is visited.</p>
       </div>
-      <ScheduleTab />
+      <div role="tablist" aria-label="Landscaping views" className="flex gap-1 border-b border-gray-300">
+        {[["layout", "Zone layouts"], ["schedule", "Schedule"]].map(([k, label]) => (
+          <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => choose(k)}
+            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === k ? "border-gray-900 text-gray-900" : "border-transparent text-gray-600 hover:text-gray-900"}`}>{label}</button>
+        ))}
+      </div>
+      {tab === "layout" ? <LayoutTab /> : <ScheduleTab />}
     </div>
   );
 }
