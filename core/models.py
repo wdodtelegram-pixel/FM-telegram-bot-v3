@@ -144,6 +144,8 @@ class MaintenanceJob(Base):
     # Google Calendar sync: the event this item became, and a hash of it as last pushed.
     google_event_id = Column(String, nullable=True)
     gcal_hash = Column(String(64), nullable=True)
+    # The landscaping area this monthly visit belongs to (landscape_areas); NULL for everything else.
+    landscape_area_id = Column(Integer, ForeignKey('landscape_areas.id', ondelete='SET NULL'), nullable=True)
     assigned_technician_id = Column(Integer, ForeignKey('users.id'), nullable=True)
     assigned_member_id = Column(Integer, ForeignKey('bot_members.id'), nullable=True)
     # The merged scheduled store (scheduled maintenance + events). A scheduled
@@ -357,3 +359,22 @@ class SetupClaim(Base):
     attempts = Column(Integer, default=0, nullable=False)
     claimed_at = Column(DateTime, nullable=True)
     claimed_by_member_id = Column(Integer, nullable=True)
+
+
+class LandscapeArea(Base):
+    """
+    One area of the landscaping contract (e.g. "Butterfly Garden", zone 1) with what is done there and in which
+    week of the month it is visited. Its monthly visits are ordinary scheduled items (maintenance_jobs.landscape_area_id).
+    """
+    __tablename__ = 'landscape_areas'
+    __table_args__ = (UniqueConstraint('zone', 'name', name='uq_landscape_area_zone_name'),)
+    id = Column(Integer, primary_key=True)
+    zone = Column(Integer, nullable=False)                   # 1-4
+    name = Column(String(120), nullable=False)
+    tasks = Column(String, nullable=True)                    # "Trimming & Pruning of Shrubs, Weeding"
+    week = Column(Integer, nullable=False, default=1)        # which Monday of the month (1-5)
+    sort_order = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow, nullable=False)
+
+    visits = relationship('MaintenanceJob', backref='landscape_area', foreign_keys='MaintenanceJob.landscape_area_id')
