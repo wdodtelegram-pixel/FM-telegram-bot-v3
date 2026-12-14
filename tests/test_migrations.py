@@ -237,3 +237,24 @@ def test_0015_adds_landscape_areas_and_the_visit_link_and_reverses(scratch_db):
     insp = inspect(create_engine(scratch_db))
     assert 'landscape_areas' not in insp.get_table_names() and 'landscape_area_id' not in {c['name'] for c in insp.get_columns('maintenance_jobs')}
     assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
+
+
+def test_0016_adds_zone_layouts_and_pins_and_reverses(scratch_db):
+    assert alembic(scratch_db, 'upgrade', '0015').returncode == 0
+    assert not {'zone_layouts', 'landscape_pins'} & set(inspect(create_engine(scratch_db)).get_table_names())
+    r = alembic(scratch_db, 'upgrade', 'head')
+    assert r.returncode == 0, r.stderr
+    assert {'zone_layouts', 'landscape_pins'} <= set(inspect(create_engine(scratch_db)).get_table_names())
+    from sqlalchemy.exc import IntegrityError
+    with create_engine(scratch_db).begin() as c:
+        c.execute(text("INSERT INTO zone_layouts (zone, image, mime) VALUES (1, 'x', 'image/png')"))
+        c.execute(text("INSERT INTO landscape_pins (zone, x, y, label) VALUES (1, 0.5, 0.5, 'ok')"))
+    for bad in ("INSERT INTO zone_layouts (zone, image, mime) VALUES (9, 'x', 'image/png')",
+                "INSERT INTO landscape_pins (zone, x, y, label) VALUES (1, 1.5, 0.5, 'bad')",
+                "INSERT INTO landscape_pins (zone, x, y, label) VALUES (7, 0.5, 0.5, 'bad')"):
+        with pytest.raises(IntegrityError):
+            with create_engine(scratch_db).begin() as c:
+                c.execute(text(bad))
+    assert alembic(scratch_db, 'downgrade', '0015').returncode == 0
+    assert not {'zone_layouts', 'landscape_pins'} & set(inspect(create_engine(scratch_db)).get_table_names())
+    assert alembic(scratch_db, 'upgrade', 'head').returncode == 0
