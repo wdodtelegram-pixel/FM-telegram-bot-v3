@@ -262,6 +262,7 @@ class ScheduleProposal(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
 
     job = relationship('MaintenanceJob')
+    decided_by = relationship('BotMember', foreign_keys=[decided_by_member_id])
 
 
 class CalendarSyncStatus(Base):

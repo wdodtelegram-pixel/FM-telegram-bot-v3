@@ -40,6 +40,7 @@ def ops_event(e):
 def proposal(p):
     job = p.job
     return {'id': p.id, 'state': p.state, 'created_at': iso(p.created_at), 'decided_at': iso(p.decided_at),
+            'decided_by': p.decided_by.display_name if getattr(p, 'decided_by', None) else None,
             'current_start': iso(p.current_start), 'current_end': iso(p.current_end),
             'alternatives': p.alternatives, 'clashes': p.clashes,
             'chosen_start': iso(p.chosen_start), 'chosen_end': iso(p.chosen_end),
