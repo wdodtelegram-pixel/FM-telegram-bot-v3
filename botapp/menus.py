@@ -13,7 +13,7 @@ and each result has just Back and Home:
           │           ├─ Open defects
           │           └─ My defects
           ├─ Schedule ─┬─ Find by date (guided event query)
-          │            ├─ Today · Next 7 days · Next 30 days · Overdue
+          │            ├─ Today · Next 7 days · Next 30 days
           └─ Others ─┬─ My account
                      ├─ Access (master control only)
                      └─ Help
@@ -88,7 +88,7 @@ def schedule_screen(user):
     return (formatters.menu_message("📅 <b>Schedule</b>", "When do you want to look?"),
             _with_nav([[_btn("🔎 Find by date", "menu:events")],
                        [_btn("Today", "m:sch:today"), _btn("Next 7 days", "m:sch:week")],
-                       [_btn("Next 30 days", "m:sch:month"), _btn("⚠️ Overdue", "m:sch:overdue")]],
+                       [_btn("Next 30 days", "m:sch:month")]],
                       back="m:home", home=False))
 
 

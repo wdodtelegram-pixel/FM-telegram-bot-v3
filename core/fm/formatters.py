@@ -101,9 +101,8 @@ def help_message(user=None) -> str:
         "/mydefects — defects assigned to you",
         "",
         "<b>Schedule</b>",
-        "/calendar — agenda: week (default), today, month, overdue",
+        "/calendar — agenda: week (default), today, month",
         "/today — what is scheduled today",
-        "/overdue — maintenance past its due date",
         "",
         *(["<b>Master control</b>", "/access — access requests and members", ""] if user.is_master else []),
         "<b>Other</b>",
@@ -125,14 +124,13 @@ def dashboard_message(summary: dict) -> str:
         "",
     ]
 
-    total = done = overdue = week = 0
+    total = done = week = 0
 
     for key, meta in catalog.CATEGORIES.items():
         stats = summary.get(key, {})
         n = stats.get("total", 0)
         total += n
         done += stats.get("done", 0)
-        overdue += stats.get("overdue", 0)
         week += stats.get("week", 0)
 
         lines.append(f"{meta['emoji']} <b>{meta['name']}</b>  (/{key})")
@@ -141,30 +139,53 @@ def dashboard_message(summary: dict) -> str:
             lines.append("   No items recorded")
         else:
             lines.append(
-                f"   🔴 {stats.get('overdue', 0)} overdue   "
-                f"🟡 {stats.get('week', 0)} due this week   "
+                f"   🟡 {stats.get('week', 0)} due this week   "
                 f"✅ {stats.get('done', 0)} done   "
                 f"— {n} item(s)"
             )
         lines.append("")
 
     lines.append("──────────────")
-    lines.append(f"<b>Total:</b> {total} item(s) · {done} done · {overdue} overdue · {week} due this week")
+    lines.append(f"<b>Total:</b> {total} item(s) · {done} done · {week} due this week")
     lines.append("")
-    lines.append("<i>🔴 Overdue  🟡 Due in the next 7 days  ✅ Done</i>")
+    lines.append("<i>🟡 Due in the next 7 days  ✅ Done</i>")
     lines.append("Tap a trade command above for the details.")
 
     return "\n".join(lines)
 
 
 def job_icon(job, today=None) -> str:
-    """✅ done, 🔴 overdue (past its due date), ⚪ upcoming."""
-    if job.done:
-        return "✅"
+    """✅ done, ⚪ not done. (There is no overdue marker: the item just shows its start and end.)"""
+    return "✅" if job.done else "⚪"
+
+
+def _dt(value) -> str:
+    return value.strftime("%a %d %b %Y %H:%M")
+
+
+def date_lines(job):
+    """The Start and End lines of an item; an item with only a due date shows that date."""
+    lines = []
+    if job.starts_at:
+        lines.append(f"   🗓 Start: {_dt(job.starts_at)}")
+    if job.ends_at:
+        lines.append(f"   🏁 End: {_dt(job.ends_at)}")
+    if not lines:
+        lines.append(f"   🗓 Date: {_schedule(job.due_date, job.schedule_note)}")
+    return lines
+
+
+def span_text(job) -> str:
+    """'Tue 16 Dec 08:00-18:00' on one day, 'Tue 16 Dec 08:00 → Thu 18 Dec 17:00' across days, '' with no dates."""
+    s, e = job.starts_at, job.ends_at
+    if s and e:
+        if s.date() == e.date():
+            return f"{s:%a %d %b %H:%M}-{e:%H:%M}"
+        return f"{s:%a %d %b %H:%M} → {e:%a %d %b %H:%M}"
+    if s or e:
+        return f"{(s or e):%a %d %b %H:%M}"
     due = job.due_date
-    if due is not None and due < (today or config.today()):
-        return "🔴"
-    return "⚪"
+    return f"{due:%a %d %b}" if due else ""
 
 
 def _job_block(job, show_zone=True) -> str:
@@ -176,13 +197,13 @@ def _job_block(job, show_zone=True) -> str:
     lines = [
         f"{job_icon(job)} <b>{_esc(job.description)}</b>  <code>{_esc(job.job_ref)}</code>",
         f"   📍 Location: {_esc(job.location)}",
-        f"   🗓 Due: {_schedule(job.due_date, job.schedule_note)}",
-        f"   🔁 Frequency: {_esc(job.frequency) if job.frequency else '-'}",
     ]
-    if job.zone and show_zone:
-        lines.insert(2, f"   🗺 Zone: {job.zone}")
     if job.building is not None:
-        lines.insert(2, f"   🏢 Building: {_esc(job.building.name)}")
+        lines.append(f"   🏢 Building: {_esc(job.building.name)}")
+    if job.zone and show_zone:
+        lines.append(f"   🗺 Zone: {job.zone}")
+    lines += date_lines(job)
+    lines.append(f"   🔁 Frequency: {_esc(job.frequency) if job.frequency else '-'}")
     if job.done:
         lines.append("   ✅ Done")
     if job.assignee is not None:
@@ -403,10 +424,9 @@ def job_assigned_message(job) -> str:
     ])
 
 
-def job_due_message(job, overdue=False) -> str:
-    """The reminder sent the day before an assigned item is due (or once it is overdue)."""
-    head = ("⏰ <b>Overdue: an item assigned to you is past its date.</b>" if overdue
-            else "⏰ <b>Reminder: an item assigned to you is due soon.</b>")
+def job_due_message(job) -> str:
+    """The reminder sent the day before an assigned item is due."""
+    head = "⏰ <b>Reminder: an item assigned to you is due soon.</b>"
     return "\n".join([head, "", _job_block(job), "",
                        "Send /myjobs to see everything assigned to you."])
 
@@ -431,10 +451,10 @@ def defect_assigned_message(defect) -> str:
 # ---------------------------------------------------------------------------
 CALENDAR_MAX_ENTRIES = 60
 
-_KIND_LABEL = {'due': 'due', 'overdue': 'overdue'}
+_KIND_LABEL = {'due': 'due'}
 
 
-def calendar_message(title, entries, today, empty, overdue_count=0, show_overdue_hint=True) -> str:
+def calendar_message(title, entries, today, empty) -> str:
     """
     A day-by-day agenda of maintenance jobs.
 
@@ -462,9 +482,6 @@ def calendar_message(title, entries, today, empty, overdue_count=0, show_overdue
         if hidden:
             lines += ["", f"<i>…and {hidden} more. Narrow it with /today or /calendar week.</i>"]
 
-    if show_overdue_hint and overdue_count:
-        lines += ["", f"⚠️ <b>{overdue_count} overdue</b> — see /overdue"]
-
     return "\n".join(lines)
 
 
@@ -475,9 +492,6 @@ def _day_heading(day, today) -> str:
         return f"{text} (today)"
     if delta == 1:
         return f"{text} (tomorrow)"
-    if delta < 0:
-        n = -delta
-        return f"{text} ({n} day{'s' if n != 1 else ''} overdue)"
     return text
 
 
@@ -486,7 +500,7 @@ def _day_heading(day, today) -> str:
 # ---------------------------------------------------------------------------
 UPCOMING_PAGE_SIZE = 8
 _SORT_TITLE = {"soonest": "Soonest first", "latest": "Latest first", "trade": "By trade"}
-_SHOW_TITLE = {"all": "All", "overdue": "Overdue", "week": "This week", "month": "This month"}
+_SHOW_TITLE = {"all": "All", "week": "This week", "month": "This month"}
 
 
 def _relative(day, today) -> str:
@@ -495,19 +509,15 @@ def _relative(day, today) -> str:
         return "today"
     if delta == 1:
         return "tomorrow"
-    if delta == -1:
-        return "1 day overdue"
     if delta < 0:
-        return f"{-delta} days overdue"
+        return ""                                  # a past date is just shown: there is no overdue marker
     return f"in {delta} days"
 
 
 def _upcoming_icon(job, today) -> str:
     due = job.due_date
-    if due is None:
+    if due is None or due < today:
         return "⚪"
-    if due < today:
-        return "🔴"
     return "🟡" if (due - today).days <= 6 else "⚪"
 
 
@@ -515,12 +525,12 @@ def upcoming_message(page_items, counts, sort, show, page, pages, today=None) ->
     """One page of the Upcoming overview, with the counts in the header."""
     today = today or config.today()
     lines = ["📅 <b>Upcoming maintenance</b>",
-             f"<i>{counts['overdue']} overdue · {counts['week']} this week · {counts['total']} not done</i>",
+             f"<i>{counts['week']} this week · {counts['total']} not done</i>",
              f"Showing: <b>{_SHOW_TITLE[show]}</b> · Sorted: <b>{_SORT_TITLE[sort]}</b>"
              + (f" · page {page + 1} of {pages}" if pages > 1 else ""),
              ""]
     if not page_items:
-        lines.append({"all": "✅ Nothing is outstanding.", "overdue": "✅ Nothing is overdue.",
+        lines.append({"all": "✅ Nothing is outstanding.",
                       "week": "Nothing is due in the next 7 days.",
                       "month": "Nothing is due in the next 30 days."}[show])
         return "\n".join(lines)
@@ -532,8 +542,9 @@ def upcoming_message(page_items, counts, sort, show, page, pages, today=None) ->
             key = catalog.category_key(job.category)
             emoji = catalog.CATEGORIES[key]["emoji"] if key else "▫️"
             lines += ["", f"{emoji} <b>{_esc(job.category)}</b>"]
-        due = job.due_date
-        when = f"{due:%a %d %b}  <i>({_relative(due, today)})</i>" if due else "<i>no date</i>"
+        span, due = span_text(job), job.due_date
+        rel = _relative(due, today) if due else ""
+        when = (f"{span}  <i>({rel})</i>" if rel else span) if span else "<i>no date</i>"
         lines.append(f"{_upcoming_icon(job, today)} <b>{when}</b> — {_esc(job.description)}")
         bits = [_esc(job.location)]
         if job.building is not None:

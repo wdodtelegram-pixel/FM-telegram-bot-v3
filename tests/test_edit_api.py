@@ -66,7 +66,7 @@ def test_landscaping_needs_a_zone_and_done_is_a_tick(client, master, session):
     assert job['zone'] == 3 and job['done'] is False
     assert client.patch(f"/api/scheduled/{job['id']}", headers=h, json={'zone': ''}).status_code == 400
     r = client.patch(f"/api/scheduled/{job['id']}", headers=h, json={'done': True}).get_json()
-    assert r['done'] is True and r['done_at'] and r['overdue'] is False
+    assert r['done'] is True and r['done_at'] and 'overdue' not in r
     assert client.patch(f"/api/scheduled/{job['id']}", headers=h, json={'done': False}).get_json()['done'] is False
     shown = lambda q: [j['job_ref'] for j in client.get(f'/api/scheduled?{q}', headers=h).get_json()['items']]
     client.patch(f"/api/scheduled/{job['id']}", headers=h, json={'done': True})

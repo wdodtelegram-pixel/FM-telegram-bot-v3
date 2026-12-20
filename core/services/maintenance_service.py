@@ -4,7 +4,7 @@ Maintenance job reads for the bot (the website reads and writes through core/ser
 Two rules apply to everything here:
 
 * **Done is a tick**, not a status: an item is outstanding until master control ticks it done on
-  the website. Overdue means "not done and its due date has passed".
+  the website. There is no "overdue": an item shows its start and end, and is ticked Done or not.
 * **Disabled trades are invisible.** A trade that master control disables (Electrical, Fire
   Protection and Plumbing at the moment) must not appear in Telegram, so every query here is
   limited to the live catalog. The website still shows those rows.
@@ -29,11 +29,11 @@ def visible():
     return MaintenanceJob.category.in_(list(catalog.CATEGORY_NAMES))
 
 
-def list_jobs(category=None, building_id=None, member_id=None, outstanding=None, overdue=None,
+def list_jobs(category=None, building_id=None, member_id=None, outstanding=None,
               search=None, limit=None):
     """
     Filtered job list, soonest due first. Every filter is optional and independent.
-    `outstanding` = not ticked done. `overdue` = not done and due before today.
+    `outstanding` = not ticked done.
     """
     query = MaintenanceJob.query.filter(visible())
 
@@ -51,9 +51,6 @@ def list_jobs(category=None, building_id=None, member_id=None, outstanding=None,
 
     if outstanding:
         query = query.filter(MaintenanceJob.done.is_(False))
-
-    if overdue:
-        query = query.filter(MaintenanceJob.done.is_(False), MaintenanceJob.due_expr() < config.today())
 
     if search:
         like = f'%{search.strip()}%'
@@ -97,7 +94,7 @@ def jobs_for_category(category_key, limit=None):
 
 def summary_counts(today=None):
     """
-    Per-trade counts for the /service dashboard: total, done, overdue, due in the next 7 days.
+    Per-trade counts for the /service dashboard: total, done, due in the next 7 days.
 
     Every live trade appears even when it has no jobs, so the dashboard shape is stable.
     """
@@ -105,7 +102,7 @@ def summary_counts(today=None):
     week_end = today + datetime.timedelta(days=6)
     rows = db.session.query(MaintenanceJob.category, MaintenanceJob.done, MaintenanceJob.due_expr()).all()
 
-    summary = {key: {'name': meta['name'], 'emoji': meta['emoji'], 'total': 0, 'done': 0, 'overdue': 0,
+    summary = {key: {'name': meta['name'], 'emoji': meta['emoji'], 'total': 0, 'done': 0,
                      'week': 0, 'open': 0}
                for key, meta in catalog.CATEGORIES.items()}
 
@@ -119,9 +116,7 @@ def summary_counts(today=None):
             entry['done'] += 1
             continue
         entry['open'] += 1
-        if due is not None and due < today:
-            entry['overdue'] += 1
-        elif due is not None and due <= week_end:
+        if due is not None and today <= due <= week_end:
             entry['week'] += 1
 
     return summary
@@ -142,16 +137,6 @@ def calendar_entries(start, end):
     entries = [(j.due_date, 'due', j) for j in jobs]
     entries.sort(key=lambda e: (e[0], e[2].job_ref))
     return entries
-
-
-def overdue_entries(today):
-    """Not-done items whose due date is before `today`, oldest first."""
-    due = MaintenanceJob.due_expr()
-    jobs = (MaintenanceJob.query
-            .filter(visible(), MaintenanceJob.done.is_(False), due < today)
-            .order_by(due.asc(), MaintenanceJob.job_ref.asc())
-            .all())
-    return [(j.due_date, 'overdue', j) for j in jobs]
 
 
 def events_between(start, end, equipment_type_id=None):
@@ -181,18 +166,18 @@ def events_between(start, end, equipment_type_id=None):
 # Upcoming: everything not done, one list, sortable (the Telegram overview)
 # ---------------------------------------------------------------------------
 SORTS = ('soonest', 'latest', 'trade')
-SHOWS = ('all', 'overdue', 'week', 'month')
+SHOWS = ('all', 'week', 'month')
 
 
 def upcoming(sort='soonest', show='all', today=None):
     """
     Every not-done item of a live trade, as {'items': [...], 'counts': {...}}.
 
-    sort:  soonest (oldest overdue first, then the nearest), latest (the furthest first), or trade
+    sort:  soonest (the earliest date first), latest (the furthest first), or trade
            (grouped by trade in catalog order, soonest first inside each).
-    show:  all, overdue (before today), week (today..+6) or month (today..+29). Undated items are
+    show:  all, week (today..+6) or month (today..+29). Undated items are
            listed last under 'all' and left out of the other filters.
-    counts (over everything not done, whatever the filter): total, overdue, week, month, undated.
+    counts (over everything not done, whatever the filter): total, week, month, undated.
     """
     if sort not in SORTS:
         raise MaintenanceError(f'Unknown sort: {sort}')
@@ -205,14 +190,12 @@ def upcoming(sort='soonest', show='all', today=None):
     jobs = MaintenanceJob.query.filter(visible(), MaintenanceJob.done.is_(False)).all()
     dated = [(j.due_date, j) for j in jobs]
 
-    counts = {'total': len(jobs), 'overdue': 0, 'week': 0, 'month': 0,
+    counts = {'total': len(jobs), 'week': 0, 'month': 0,
               'undated': sum(1 for d, _ in dated if d is None)}
     for d, _ in dated:
         if d is None:
             continue
-        if d < today:
-            counts['overdue'] += 1
-        elif d <= week_end:
+        if today <= d <= week_end:
             counts['week'] += 1
         if today <= d <= month_end:
             counts['month'] += 1
@@ -222,7 +205,7 @@ def upcoming(sort='soonest', show='all', today=None):
             return True
         if d is None:
             return False
-        return {'overdue': d < today, 'week': today <= d <= week_end, 'month': today <= d <= month_end}[show]
+        return {'week': today <= d <= week_end, 'month': today <= d <= month_end}[show]
 
     rows = [(d, j) for d, j in dated if keep(d)]
     order = {name: i for i, name in enumerate(catalog.CATEGORY_NAMES)}

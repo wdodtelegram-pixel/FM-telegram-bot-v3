@@ -2,7 +2,7 @@
 Major maintenance projects (overhauls, replacements, refurbishments).
 
 Kept apart from routine preventive maintenance: a separate table, never counted in the routine
-dashboard, overdue list, calendar or event query. There is no status and no tick: the dates decide
+dashboard, calendar or event query. There is no status and no tick: the dates decide
 the phase (upcoming, ongoing, finished; see MajorMaintenance.phase). There is no budget field.
 
 Edits, adds and deletes come from the website (API); the bot only reads. Problems raise EditError

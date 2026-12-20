@@ -168,7 +168,7 @@ export default function Scheduled() {
             {types.data?.items.map((t) => <option key={t.key} value={t.key}>{t.emoji} {t.name}{t.active ? "" : " (switched off)"}</option>)}
           </Select>
           <Select label="Show" value={filters.show} onChange={set("show")}>
-            <option value="">Everything</option><option value="open">Not done</option><option value="overdue">Overdue</option><option value="done">Done</option>
+            <option value="">Everything</option><option value="open">Not done</option><option value="done">Done</option>
           </Select>
           <Select label="Zone" value={filters.zone} onChange={set("zone")}>
             <option value="">All</option>{[1, 2, 3, 4].map((z) => <option key={z} value={z}>Zone {z}</option>)}
@@ -194,7 +194,7 @@ export default function Scheduled() {
                     <Td>{j.description}<span className="block text-xs text-gray-500"><span className="font-mono">{j.job_ref}</span>{j.zone ? ` · Zone ${j.zone}` : ""}</span></Td>
                     <Td>{j.type ? `${j.type.emoji || ""} ${j.type.name}` : j.category}{j.type && !j.type.active && <span className="block text-xs text-gray-500">switched off</span>}</Td>
                     <Td>{j.location}{j.building ? <span className="block text-xs text-gray-500">{j.building}</span> : null}</Td>
-                    <Td className="whitespace-nowrap">{fmt.span(j)}{j.overdue && <Badge variant="high">Overdue</Badge>}
+                    <Td className="whitespace-nowrap">{fmt.span(j)}
                       {j.clash_count > 0 && (
                         <button className="ml-1 inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-xs text-red-800 hover:bg-red-100"
                           aria-label={`${j.job_ref} has ${j.clash_count} clash(es)`} onClick={() => setChecking(j)}>

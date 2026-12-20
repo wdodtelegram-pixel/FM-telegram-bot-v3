@@ -37,7 +37,7 @@ def refs(data):
     return [j.job_ref for j in data['items']]
 
 
-def test_soonest_puts_the_oldest_overdue_first_then_the_nearest_and_undated_last(session, clean):
+def test_soonest_puts_the_earliest_date_first_then_the_nearest_and_undated_last(session, clean):
     _job(session, 'LATER', TODAY + D(days=40)); _job(session, 'NODATE', None)
     _job(session, 'SOON', TODAY + D(days=2)); _job(session, 'OLD', TODAY - D(days=9)); _job(session, 'LATE1', TODAY - D(days=1))
     assert refs(ms.upcoming('soonest', 'all', TODAY)) == ['OLD', 'LATE1', 'SOON', 'LATER', 'NODATE']
@@ -56,12 +56,11 @@ def test_by_trade_groups_in_catalog_order_with_soonest_inside_each(session, clea
     assert refs(ms.upcoming('trade', 'all', TODAY)) == ['A1', 'A2', 'L1', 'L2', 'G1']          # ACMV, Lift, Landscaping
 
 
-@pytest.mark.parametrize('offset, overdue, week, month', [
-    (-1, True, False, False), (0, False, True, True), (6, False, True, True),
-    (7, False, False, True), (29, False, False, True), (30, False, False, False)])
-def test_filter_boundaries(session, clean, offset, overdue, week, month):
+@pytest.mark.parametrize('offset, week, month', [
+    (-1, False, False), (0, True, True), (6, True, True),
+    (7, False, True), (29, False, True), (30, False, False)])
+def test_filter_boundaries(session, clean, offset, week, month):
     _job(session, 'EDGE', TODAY + D(days=offset))
-    assert ('EDGE' in refs(ms.upcoming('soonest', 'overdue', TODAY))) is overdue
     assert ('EDGE' in refs(ms.upcoming('soonest', 'week', TODAY))) is week
     assert ('EDGE' in refs(ms.upcoming('soonest', 'month', TODAY))) is month
     assert 'EDGE' in refs(ms.upcoming('soonest', 'all', TODAY))
@@ -70,8 +69,10 @@ def test_filter_boundaries(session, clean, offset, overdue, week, month):
 def test_counts_cover_everything_not_done_whatever_the_filter(session, clean):
     _job(session, 'O1', TODAY - D(days=2)); _job(session, 'O2', TODAY - D(days=1)); _job(session, 'W1', TODAY + D(days=3))
     _job(session, 'M1', TODAY + D(days=20)); _job(session, 'N1', None)
-    c = ms.upcoming('soonest', 'overdue', TODAY)['counts']
-    assert c == {'total': 5, 'overdue': 2, 'week': 1, 'month': 2, 'undated': 1}
+    c = ms.upcoming('soonest', 'week', TODAY)['counts']
+    assert c == {'total': 5, 'week': 1, 'month': 2, 'undated': 1}               # past items count in the total only
+    with pytest.raises(ms.MaintenanceError):
+        ms.upcoming('soonest', 'overdue', TODAY)                                 # the filter is gone
 
 
 def test_done_switched_off_and_major_are_excluded(session, clean):
@@ -112,16 +113,15 @@ def test_message_shows_icons_relative_dates_and_details(session, clean):
     _job(session, 'FAR', TODAY + D(days=30), 'lift')
     data = ms.upcoming('soonest', 'all', TODAY)
     text = formatters.upcoming_message(data['items'], data['counts'], 'soonest', 'all', 0, 1, TODAY)
-    assert '🔴' in text and '3 days overdue' in text and 'tomorrow' in text and 'in 30 days' in text
+    assert 'overdue' not in text.lower() and '🔴' not in text and 'tomorrow' in text and 'in 30 days' in text
     assert 'Block 2' in text and 'Zone 3' in text and 'Monthly' in text and 'LATE' in text
-    assert '1 overdue · 1 this week · 3 not done' in text
+    assert '1 this week · 3 not done' in text
     grouped = formatters.upcoming_message(ms.upcoming('trade', 'all', TODAY)['items'], data['counts'], 'trade', 'all', 0, 1, TODAY)
     assert grouped.index('ACMV') < grouped.index('Lift') < grouped.index('Landscaping')
 
 
 def test_empty_states(session, clean):
-    for show, phrase in (('all', 'Nothing is outstanding'), ('overdue', 'Nothing is overdue'),
-                         ('week', '7 days'), ('month', '30 days')):
+    for show, phrase in (('all', 'Nothing is outstanding'), ('week', '7 days'), ('month', '30 days')):
         data = ms.upcoming('soonest', show, TODAY)
         assert phrase in formatters.upcoming_message([], data['counts'], 'soonest', show, 0, 1, TODAY)
 
@@ -181,3 +181,21 @@ def test_tapping_the_screen_already_shown_is_not_an_error():
         await ui.reply(SimpleNamespace(callback_query=Query(), effective_chat=None), 'x')
     with pytest.raises(BadRequest):
         asyncio.run(other())                                                         # real errors still surface
+
+
+def test_items_show_their_start_and_end_not_a_due_date(session, clean):
+    from core.models import MaintenanceJob
+    j = _job(session, 'SPAN', TODAY + D(days=2))
+    j.starts_at = datetime.datetime(2026, 12, 5, 8, 0); j.ends_at = datetime.datetime(2026, 12, 5, 18, 0); session.flush()
+    data = ms.upcoming('soonest', 'all', TODAY)
+    text = formatters.upcoming_message(data['items'], data['counts'], 'soonest', 'all', 0, 1, TODAY)
+    assert 'Sat 05 Dec 08:00-18:00' in text
+    block = formatters._job_block(j)
+    assert 'Start: Sat 05 Dec 2026 08:00' in block and 'End: Sat 05 Dec 2026 18:00' in block and 'Due:' not in block
+
+
+def test_the_removed_overdue_buttons_in_old_messages_still_work(session, chat):
+    chat.say('/start')
+    assert chat.say('/upcoming')                                    # the command still works
+    out = chat.tap('m:up:s:o:0')                                    # an old "Overdue" chip: shows everything
+    assert out and 'Upcoming maintenance' in out[1] and 'overdue' not in out[1].lower()

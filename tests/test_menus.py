@@ -48,7 +48,7 @@ def test_every_result_has_only_back_and_home(chat):
     for tap, back in [('m:svc:all', 'm:maint:service'), ('m:maint:pending', 'm:maint'),
                       ('m:maint:mine', 'm:maint'), ('m:def:list', 'm:def'), ('m:def:mine', 'm:def'),
                       ('m:sch:today', 'm:sch'), ('m:sch:week', 'm:sch'), ('m:sch:month', 'm:sch'),
-                      ('m:sch:overdue', 'm:sch'), ('m:oth:me', 'm:oth'), ('m:oth:help', 'm:oth')]:
+                      ('m:sch:overdue', 'm:sch'), ('m:oth:me', 'm:oth'), ('m:oth:help', 'm:oth')]:       # the removed Overdue button still works (as 7 days)
         assert callbacks(chat.tap(tap)) == [back, 'm:home'], tap
 
 
