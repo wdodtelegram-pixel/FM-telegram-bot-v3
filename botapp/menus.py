@@ -26,7 +26,6 @@ Slash commands (/service, /acmv, /report ...) still work as shortcuts.
 import logging
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.constants import ParseMode
 
 from botapp.auth import require_member
 from botapp.handlers import access as access_handlers

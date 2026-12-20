@@ -6,7 +6,6 @@ from sqlalchemy import func, or_
 from api import auth as authn
 from core import config
 from core.db import db
-from core.fm import catalog
 from core.models import BotMember, Defect, EquipmentType, MaintenanceJob, MajorMaintenance, ScheduleProposal
 from core.services import calendar_sync, major_service
 

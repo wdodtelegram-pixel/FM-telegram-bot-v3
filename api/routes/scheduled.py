@@ -7,7 +7,7 @@ from api import auth as authn
 from api import serializers as ser
 from api.app import ApiError
 from api.paging import paginate
-from core import config, importer
+from core import importer
 from core.db import db
 from core.services import assignment_service, calendar_sync, edit_service, schedule_service
 from core.models import Defect, EquipmentType, MaintenanceJob

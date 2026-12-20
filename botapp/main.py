@@ -16,11 +16,9 @@ registered last.
 """
 
 import logging
-import os
 import sys
 from functools import partial
 
-from dotenv import load_dotenv
 from telegram import BotCommand
 from telegram.error import InvalidToken
 from telegram.ext import (

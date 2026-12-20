@@ -12,7 +12,7 @@ Two rules apply to everything here:
 
 import datetime
 
-from sqlalchemy import and_, case, func, or_
+from sqlalchemy import and_, func, or_
 
 from core import config
 from core.db import db

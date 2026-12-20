@@ -1,7 +1,6 @@
 """JSON shapes for the website. Datetimes are ISO strings in the data's own (local, naive) time."""
 
 from core import config
-from core.fm import catalog
 
 
 def iso(value):

@@ -23,7 +23,7 @@ from sqlalchemy import func
 from core import access
 from core.db import db
 from core.models import BotMember, SetupClaim, User
-from core.passwords import MIN_LENGTH, check_password, hash_password
+from core.passwords import MIN_LENGTH, hash_password
 
 CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'     # no 0/O/1/I: it is read off one screen and typed into another
 CODE_LENGTH = 10

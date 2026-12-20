@@ -320,7 +320,7 @@ def build():
     out['pending'] = demo('/pending', 'Everything not yet completed.', sc)
     from core.models import MaintenanceJob as _MJ
     from core.services import assignment_service
-    tess_id, priya_id = access.by_chat(5002).id, access.by_chat(5004).id
+    tess_id = access.by_chat(5002).id
     assignment_service.assign('job', _MJ.query.filter_by(job_ref='ACMV-001').one(), tess_id)
     assignment_service.assign('job', _MJ.query.filter_by(job_ref='LAND-001').one(), tess_id)
     s.flush()
