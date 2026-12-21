@@ -105,7 +105,10 @@ async def reply(update, text, keyboard=None):
 
         # A button press edits its message in place, but only for the first
         # chunk -- any overflow has to be sent as a new message.
-        if update.callback_query and index == 0:
+        # A photo or file message has no text to edit (the zone maps): answer with a new message.
+        cq = update.callback_query
+        editable = cq is not None and (not hasattr(cq, 'message') or bool(getattr(cq.message, 'text', None)))
+        if editable and index == 0:
             try:
                 await update.callback_query.edit_message_text(
                     chunk, parse_mode=ParseMode.HTML, reply_markup=markup
