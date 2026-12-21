@@ -216,7 +216,6 @@ def collect_access_notices():
     website) and pending requests master control has not been told about.
     Plain dicts out: the session closes after this returns.
     """
-    from botapp.ui import access_decision_keyboard    # keyboards are built by the sender
     out = []
     decided = (BotMember.query
                .filter(BotMember.status.in_(('approved', 'denied', 'revoked')),

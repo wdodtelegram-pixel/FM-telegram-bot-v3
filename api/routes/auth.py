@@ -1,7 +1,6 @@
 from flask import Blueprint, g, jsonify, request
 
 from api import auth as authn
-from api.app import ApiError
 
 bp = Blueprint('auth', __name__)
 

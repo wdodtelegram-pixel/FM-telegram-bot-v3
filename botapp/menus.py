@@ -26,7 +26,6 @@ Slash commands (/service, /acmv, /report ...) still work as shortcuts.
 import logging
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.constants import ParseMode
 
 from botapp.auth import require_member
 from botapp.handlers import access as access_handlers
@@ -124,6 +123,18 @@ async def menu_callback(update, context, user):
         await browse.service_dashboard(update, context)
     elif path.startswith('svc:'):
         await browse.category_command(update, context, key=path[4:])
+    elif path.startswith('c:'):
+        _, key, ft, val, pg = path.split(':')
+        await browse.category_command(update, context, key=key, ft=ft, val=val, page=int(pg))
+    elif path.startswith('fm:'):
+        await browse.filter_menu(update, context, key=path[3:])
+    elif path.startswith('fp:'):
+        _, key, kind = path.split(':')
+        await browse.filter_options(update, context, key=key, kind=kind)
+    elif path == 'zm':
+        await browse.zone_maps_menu(update, context)
+    elif path.startswith(('zi:', 'zf:')):
+        await browse.zone_map(update, context, zone=int(path[3:]), as_file=path.startswith('zf:'))
     elif path == 'maint:pending':
         await browse.pending_command(update, context)
     elif path == 'maint:mine':

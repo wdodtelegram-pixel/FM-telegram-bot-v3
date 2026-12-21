@@ -10,6 +10,7 @@ returns a finished string. Nothing that is still attached to a session ever
 escapes back to the event loop; see botapp/db.py.
 """
 
+import io
 import logging
 
 import datetime
@@ -20,7 +21,7 @@ from core import config
 from botapp.auth import require_member
 from core.db import run_db
 from botapp.ui import nav_keyboard, reply
-from core.fm import formatters
+from core.fm import catalog, formatters
 from core.services import maintenance_service, major_service
 
 logger = logging.getLogger(__name__)
@@ -31,8 +32,59 @@ def _render_dashboard():
     return formatters.dashboard_message(maintenance_service.summary_counts())
 
 
-def _render_category(key):
-    return formatters.category_message(key, maintenance_service.jobs_for_category(key))
+def _render_category(key, ft='n', val='0', page=0):
+    """(text, pages, page, matches): one page of a trade, narrowed by the active filter (n none, b block, l level, z zone)."""
+    from core.models import Building
+    kwargs, label = {}, None
+    if ft == 'b':
+        kwargs['building_id'] = int(val)
+        b = Building.query.get(int(val))
+        label = b.name if b else 'Block'
+    elif ft == 'l':
+        kwargs['level'] = val
+        label = next((lab for code, lab, _ in maintenance_service.category_filter_options(key)['levels'] if code == val), val)
+    elif ft == 'z':
+        kwargs['zone'] = int(val)
+        label = f'Zone {int(val)}'
+    jobs = maintenance_service.jobs_for_category(key, **kwargs)
+    size = formatters.CATEGORY_PAGE_SIZE
+    pages = max(1, -(-len(jobs) // size))
+    page = min(max(page, 0), pages - 1)
+    text = formatters.category_message(key, jobs[page * size:(page + 1) * size], filter_text=label,
+                                       page=page, pages=pages, total=len(jobs))
+    return text, pages, page, len(jobs)
+
+
+def category_keyboard(key, ft, val, page, pages, has_items=True):
+    """Paging, the Filter button (and Clear when one is on), Zone maps for landscaping, then Back and Home."""
+    def data(pg):
+        return f"m:c:{key}:{ft}:{val}:{pg}"
+    rows = []
+    if pages > 1:
+        paging = []
+        if page > 0:
+            paging.append(InlineKeyboardButton("◀ Prev", callback_data=data(page - 1)))
+        if page < pages - 1:
+            paging.append(InlineKeyboardButton("Next ▶", callback_data=data(page + 1)))
+        rows.append(paging)
+    tools = [InlineKeyboardButton("🔎 Filter", callback_data=f"m:fm:{key}")] if (has_items or ft != 'n') else []
+    if ft != 'n':
+        tools.append(InlineKeyboardButton("✖ Clear filter", callback_data=f"m:c:{key}:n:0:0"))
+    if tools:
+        rows.append(tools)
+    if key == catalog.ZONE_CATEGORY_KEY:
+        rows.append([InlineKeyboardButton("🗺 Zone maps", callback_data="m:zm")])
+    return InlineKeyboardMarkup(rows + list(nav_keyboard(back="m:maint:service").inline_keyboard))
+
+
+def _render_filter_options(key, kind):
+    """(heading, [(label, callback)]) for the blocks, floors or zones of a trade that have items."""
+    opts = maintenance_service.category_filter_options(key)
+    if kind == 'b':
+        return 'block', [(f"{name} ({n})", f"m:c:{key}:b:{bid}:0") for bid, name, n in opts['blocks']]
+    if kind == 'l':
+        return 'level', [(f"{label} ({n})", f"m:c:{key}:l:{code}:0") for code, label, n in opts['levels']]
+    return 'zone', [(f"Zone {z} ({n})", f"m:c:{key}:z:{z}:0") for z, n in opts['zones']]
 
 
 def _render_pending():
@@ -126,19 +178,116 @@ async def service_dashboard(update, context, user):
 
 
 @require_member
-async def category_command(update, context, user, key):
+async def category_command(update, context, user, key, ft='n', val='0', page=0):
     """
     /acmv, /lift, /electrical, /fire, /plumbing.
 
     One function serves all of them: `key` is bound per command with
     functools.partial in main(), which is why adding a sixth trade to
-    fm/catalog.py needs no new code here.
+    fm/catalog.py needs no new code here. Six items per page; the Filter
+    button narrows by block, level (and zone for landscaping).
     """
     try:
-        text = await run_db(_render_category, key)
-        await reply(update, text, nav_keyboard(back="m:maint:service"))
+        text, pages, page, count = await run_db(_render_category, key, ft, val, page)
+        await reply(update, text, category_keyboard(key, ft, val, page, pages, has_items=count > 0))
     except Exception as exc:
         logger.exception('/%s failed', key)
+        await reply(update, formatters.error_message(exc))
+
+
+@require_member
+async def filter_menu(update, context, user, key):
+    """The Filter button: what do you want to narrow this trade by?"""
+    meta = catalog.CATEGORIES[key]
+    rows = [[InlineKeyboardButton("🏢 By block", callback_data=f"m:fp:{key}:b"),
+             InlineKeyboardButton("🪜 By level", callback_data=f"m:fp:{key}:l")]]
+    if key == catalog.ZONE_CATEGORY_KEY:
+        rows.append([InlineKeyboardButton("🗺 By zone", callback_data=f"m:fp:{key}:z")])
+        rows.append([InlineKeyboardButton("🗺 Zone maps", callback_data="m:zm")])
+    rows.append([InlineKeyboardButton("⬅️ Back to list", callback_data=f"m:c:{key}:n:0:0")])
+    await reply(update, formatters.menu_message(f"🔎 <b>Filter {meta['name']}</b>", "Narrow the list by:"),
+                InlineKeyboardMarkup(rows))
+
+
+@require_member
+async def filter_options(update, context, user, key, kind):
+    """The choices for one filter (blocks, levels or zones), each with how many items it holds."""
+    try:
+        word, options = await run_db(_render_filter_options, key, kind)
+        meta = catalog.CATEGORIES[key]
+        if not options:
+            await reply(update, formatters.menu_message(f"🔎 <b>{meta['name']}</b>", f"No {word} information on these items."),
+                        InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Back", callback_data=f"m:fm:{key}")]]))
+            return
+        buttons = [InlineKeyboardButton(label, callback_data=cb) for label, cb in options]
+        rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+        rows.append([InlineKeyboardButton("⬅️ Back", callback_data=f"m:fm:{key}")])
+        await reply(update, formatters.menu_message(f"🔎 <b>{meta['name']}: by {word}</b>", f"Which {word}?"),
+                    InlineKeyboardMarkup(rows))
+    except Exception as exc:
+        logger.exception('filter options failed')
+        await reply(update, formatters.error_message(exc))
+
+
+# --- landscaping zone maps ---------------------------------------------------
+def _zone_status():
+    from core.services import layout_service
+    return {r['zone']: r for r in layout_service.layouts_status()}
+
+
+def _zone_image(zone):
+    from core.services import layout_service
+    row = layout_service.get_layout(zone)
+    return (bytes(row.image), row.mime, row.filename) if row else None
+
+
+@require_member
+async def zone_maps_menu(update, context, user):
+    """Landscaping > Zone maps: one button per zone; a zone with no image uploaded says so."""
+    try:
+        status = await run_db(_zone_status)
+        buttons = [InlineKeyboardButton(f"🗺 Zone {z}" + ("" if status.get(z, {}).get('has_image') else " (no map)"),
+                                        callback_data=f"m:zi:{z}") for z in catalog.ZONES]
+        rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
+        rows.append([InlineKeyboardButton("⬅️ Back to landscaping", callback_data=f"m:c:{catalog.ZONE_CATEGORY_KEY}:n:0:0")])
+        await reply(update, formatters.menu_message("🗺 <b>Zone maps</b>", "Which zone do you want to see?"),
+                    InlineKeyboardMarkup(rows))
+    except Exception as exc:
+        logger.exception('zone maps menu failed')
+        await reply(update, formatters.error_message(exc))
+
+
+@require_member
+async def zone_map(update, context, user, zone, as_file=False):
+    """Send the layout picture of one zone (a photo, or the original file when asked)."""
+    from telegram.error import BadRequest
+    try:
+        found = await run_db(_zone_image, zone)
+        chat = update.effective_chat
+        keys = InlineKeyboardMarkup([
+            [InlineKeyboardButton("📄 Full size" if not as_file else "🖼 As picture", callback_data=f"m:z{'i' if as_file else 'f'}:{zone}")],
+            [InlineKeyboardButton("🗺 Other zones", callback_data="m:zm"),
+             InlineKeyboardButton(f"📋 Zone {zone} jobs", callback_data=f"m:c:{catalog.ZONE_CATEGORY_KEY}:z:{zone}:0")]])
+        if not found:
+            await reply(update, f"🗺 <b>Zone {zone}</b>\n\nNo layout map has been uploaded for this zone yet. "
+                                "Master control can add one on the website (Landscaping > Zone layouts).",
+                        InlineKeyboardMarkup([[InlineKeyboardButton("🗺 Other zones", callback_data="m:zm")]]))
+            return
+        data, mime, name = found
+        ext = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}.get(mime, 'bin')
+        caption = f"🗺 Zone {zone} layout"
+        buf = io.BytesIO(data)
+        buf.name = name or f"zone-{zone}.{ext}"
+        if as_file:
+            await chat.send_document(buf, caption=caption, reply_markup=keys)
+        else:
+            try:
+                await chat.send_photo(buf, caption=caption, reply_markup=keys)
+            except BadRequest:                      # too large or odd proportions for a photo: send the file
+                buf.seek(0)
+                await chat.send_document(buf, caption=caption, reply_markup=keys)
+    except Exception as exc:
+        logger.exception('zone map failed')
         await reply(update, formatters.error_message(exc))
 
 

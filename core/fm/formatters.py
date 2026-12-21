@@ -211,21 +211,36 @@ def _job_block(job, show_zone=True) -> str:
     return "\n".join(lines)
 
 
-def category_message(category_key: str, jobs) -> str:
-    """The reply to a trade command (/acmv, /lift, /landscaping, ...). Landscaping is grouped by zone."""
+CATEGORY_PAGE_SIZE = 6      # items per message, so a long trade never spills into several bubbles
+
+
+def category_message(category_key: str, jobs, filter_text=None, page=0, pages=1, total=None) -> str:
+    """
+    The reply to a trade command (/acmv, /lift, /landscaping, ...). Landscaping is grouped by zone.
+
+    `jobs` is the slice to show (one page). `total` is how many matched in all, and
+    `filter_text` names the active filter ("Block 1", "Level 3", "Zone 2").
+    """
     meta = catalog.CATEGORIES[category_key]
     header = f"{meta['emoji']} <b>{meta['name'].upper()} — Routine Maintenance</b>"
+    if filter_text:
+        header += f"\n🔎 <i>Filtered: {_esc(filter_text)}</i>"
+    total = len(jobs) if total is None else total
 
     if not jobs:
+        if filter_text:
+            return f"{header}\n\nNothing matches this filter."
         return (
             f"{header}\n\n"
             "No items are currently recorded for this category.\n"
             "Use /service to see all categories."
         )
 
+    page_note = f" · page {page + 1} of {pages}" if pages > 1 else ""
     footer = (
         "──────────────\n"
-        f"<i>{len(jobs)} item(s) in this category · /service for the full dashboard</i>"
+        f"<i>{total} item(s){' matching' if filter_text else ' in this category'}{page_note}"
+        f"{'' if filter_text or pages > 1 else ' · /service for the full dashboard'}</i>"
     )
     if category_key == catalog.ZONE_CATEGORY_KEY:
         sections = []

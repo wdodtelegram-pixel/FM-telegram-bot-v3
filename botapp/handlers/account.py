@@ -7,9 +7,7 @@ Account commands: /start, /help, /whoami.
 
 import logging
 
-from telegram.constants import ParseMode
 
-from core.actor import Actor
 from botapp.auth import require_member, resolve_actor_fields, state_for_chat
 from core.db import run_db
 from core.fm import catalog, formatters
