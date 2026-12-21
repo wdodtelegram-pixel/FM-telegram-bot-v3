@@ -46,6 +46,12 @@ class FakeBot(ExtBot):
     async def answer_callback_query(self, *a, **k):
         return True
 
+    async def send_photo(self, chat_id, photo, *a, caption=None, reply_markup=None, **k):
+        self.log.append((chat_id, f'[photo] {caption or ""}', str(reply_markup) if reply_markup else '', False, reply_markup))
+
+    async def send_document(self, chat_id, document, *a, caption=None, reply_markup=None, **k):
+        self.log.append((chat_id, f'[file] {caption or ""}', str(reply_markup) if reply_markup else '', False, reply_markup))
+
     async def delete_message(self, *a, **k):
         return True
 

@@ -16,7 +16,7 @@ from sqlalchemy import and_, func, or_
 
 from core import config
 from core.db import db
-from core.fm import catalog
+from core.fm import catalog, levels
 from core.models import MaintenanceJob
 
 
@@ -70,12 +70,13 @@ def list_jobs(category=None, building_id=None, member_id=None, outstanding=None,
     return query.all()
 
 
-def jobs_for_category(category_key, limit=None):
+def jobs_for_category(category_key, limit=None, building_id=None, level=None, zone=None):
     """
     Jobs for one trade: not-done first, soonest due first.
 
     That ordering is what the chatbot's category_message did with a pandas sort,
-    and it is what people open the bot to check.
+    and it is what people open the bot to check. The optional filters narrow it
+    to one block (building), one floor (`level` is a code from core.fm.levels) or one zone.
     """
     resolved = catalog.resolve_category(category_key)
     if not resolved:
@@ -87,9 +88,36 @@ def jobs_for_category(category_key, limit=None):
         .order_by(MaintenanceJob.done.asc(), MaintenanceJob.due_expr().asc().nullslast(),
                   MaintenanceJob.job_ref.asc())
     )
+    if building_id:
+        query = query.filter(MaintenanceJob.building_id == building_id)
+    if zone:
+        query = query.filter(MaintenanceJob.zone == zone)
     if limit:
         query = query.limit(limit)
-    return query.all()
+    jobs = query.all()
+    if level:
+        jobs = [j for j in jobs if levels.level_of(j.location)[0] == level]
+    return jobs
+
+
+def category_filter_options(category_key):
+    """What a trade can be filtered by: blocks, floors and zones that actually have items, each with a count."""
+    jobs = jobs_for_category(category_key)
+    blocks, floors, zones = {}, {}, {}
+    for j in jobs:
+        if j.building is not None:
+            key = (j.building.id, j.building.name)
+            blocks[key] = blocks.get(key, 0) + 1
+        code, label = levels.level_of(j.location)
+        floors[(code, label)] = floors.get((code, label), 0) + 1
+        if j.zone:
+            zones[j.zone] = zones.get(j.zone, 0) + 1
+    return {
+        'blocks': [(i, n, c) for (i, n), c in sorted(blocks.items(), key=lambda kv: kv[0][1].lower())],
+        'levels': [(code, label, c) for (code, label), c in sorted(floors.items(), key=lambda kv: levels.sort_key(kv[0][0]))],
+        'zones': sorted(zones.items()),
+        'total': len(jobs),
+    }
 
 
 def summary_counts(today=None):
