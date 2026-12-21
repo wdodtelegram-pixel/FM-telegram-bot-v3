@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, ErrorBox, Spinner, Table, Td, Th } from "../components/ui";
 import { useApi } from "../hooks";
+import DataSheets from "./DataSheets";
 
 const Stat = ({ label, value, to, tone = "" }) => (
   <Link to={to} className="block rounded-md border border-gray-200 bg-gray-50 p-3 hover:bg-gray-100">
@@ -9,7 +11,7 @@ const Stat = ({ label, value, to, tone = "" }) => (
   </Link>
 );
 
-export default function Dashboard() {
+function Overview() {
   const { data, error, loading } = useApi("/dashboard");
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorBox>{error}</ErrorBox>;
@@ -17,7 +19,6 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Dashboard</h1>
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <Card title="Scheduled items & events">
           <div className="grid grid-cols-2 gap-3">
@@ -72,6 +73,23 @@ export default function Dashboard() {
           </tbody>
         </Table>
       </Card>
+    </div>
+  );
+}
+
+export default function Dashboard() {
+  const [tab, setTab] = useState(() => (window.location.hash.startsWith("#data") ? "data" : "overview"));
+  const choose = (t) => { setTab(t); try { window.history.replaceState(null, "", `#${t}`); } catch { /* ignore */ } };
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold">Dashboard</h1>
+      <div role="tablist" aria-label="Dashboard views" className="flex gap-1 border-b border-gray-300">
+        {[["overview", "Overview"], ["data", "Data"]].map(([k, label]) => (
+          <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => choose(k)}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? "border-gray-900 text-gray-900" : "border-transparent text-gray-600 hover:text-gray-900"}`}>{label}</button>
+        ))}
+      </div>
+      {tab === "overview" ? <Overview /> : <DataSheets />}
     </div>
   );
 }

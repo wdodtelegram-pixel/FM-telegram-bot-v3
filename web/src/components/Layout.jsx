@@ -24,6 +24,7 @@ export default function Layout({ user, onLogout }) {
   const first = useRef(true);
   // the nav counts (people and dates waiting) are refreshed whenever the page changes
   useEffect(() => { if (first.current) { first.current = false; return; } reload(); }, [pathname]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { window.addEventListener("fm:refresh-counts", reload); return () => window.removeEventListener("fm:refresh-counts", reload); }, [reload]);   // a page asks for fresh nav badges
   const counts = { access: data?.access?.pending || 0, proposals: data?.proposals?.pending || 0 };
 
   return (
