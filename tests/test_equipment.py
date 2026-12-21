@@ -3,6 +3,7 @@ import pytest
 from core import equipment
 from core.fm import catalog
 from core.models import EquipmentType, MaintenanceJob
+from tests.test_api import auth, client, master                       # noqa: F401  (fixtures)
 
 
 @pytest.fixture(autouse=True)
@@ -71,3 +72,71 @@ def test_empty_catalog_never_wipes_the_defaults():
     before = set(catalog.CATEGORIES)
     catalog.replace_categories({})
     assert set(catalog.CATEGORIES) == before
+
+
+# --- deleting a category -------------------------------------------------------------------------------
+def _defect(session, etype):
+    from core.models import Defect
+    d = Defect(title='Noise', description='loud', priority='low', kind='scheduled', equipment_type_id=etype.id,
+               bot_reporter_id=1, reporter_label='Sam')
+    session.add(d); session.flush()
+    return d
+
+
+def test_an_unused_type_can_be_deleted_and_leaves_the_catalog(session):
+    t = equipment.create_type('crane', 'Tower Crane', emoji='🏗')
+    equipment.load_catalog()
+    assert 'crane' in catalog.CATEGORIES
+    assert equipment.delete_type(t.id) == 'Tower Crane'
+    assert EquipmentType.query.filter_by(key='crane').first() is None and 'crane' not in catalog.CATEGORIES
+
+
+def test_the_event_category_can_be_deleted_once_nothing_uses_it(session):
+    MaintenanceJob.query.filter(MaintenanceJob.category == 'Event').delete()
+    session.flush()
+    equipment.delete_type(equipment.get_by_key_or_name('event').id)
+    assert equipment.get_by_key_or_name('event') is None and 'event' not in catalog.CATEGORIES
+
+
+def test_a_type_in_use_cannot_be_deleted_and_the_message_counts_what_uses_it(session):
+    t = equipment.get_by_key_or_name('lift')
+    for i in range(2):
+        session.add(MaintenanceJob(job_ref=f'DEL-{i}', category=t.name, equipment_type_id=t.id, description='x', location='y'))
+    session.flush()
+    with pytest.raises(equipment.EquipmentError, match=r'2 scheduled item\(s\) still use it.*Disable it instead'):
+        equipment.delete_type(t.id)
+    assert equipment.get_by_key_or_name('lift') is not None
+    _defect(session, t)
+    with pytest.raises(equipment.EquipmentError, match=r'2 scheduled item\(s\) and 1 defect report\(s\)'):
+        equipment.delete_type(t.id)
+
+
+def test_a_defect_report_alone_blocks_deleting_and_so_does_a_soft_deleted_one(session):
+    import datetime
+    t = equipment.create_type('hoist', 'Hoist')
+    d = _defect(session, t)
+    with pytest.raises(equipment.EquipmentError, match=r'1 defect report\(s\)'):
+        equipment.delete_type(t.id)
+    d.deleted_at = datetime.datetime.utcnow(); session.flush()
+    with pytest.raises(equipment.EquipmentError, match=r'1 defect report\(s\)'):
+        equipment.delete_type(t.id)
+
+
+def test_deleting_an_unknown_type_is_an_error(session):
+    with pytest.raises(equipment.EquipmentError, match='No such'):
+        equipment.delete_type(999999)
+
+
+def test_api_delete_needs_a_master_and_maps_errors(client, master, session):
+    assert client.delete('/api/equipment-types/1').status_code == 401
+    h = auth(client)
+    t = equipment.create_type('crane', 'Tower Crane')
+    assert client.delete(f'/api/equipment-types/{t.id}', headers=h).status_code == 204
+    assert client.delete(f'/api/equipment-types/{t.id}', headers=h).status_code == 404
+    lift = equipment.get_by_key_or_name('lift')
+    session.add(MaintenanceJob(job_ref='DEL-9', category=lift.name, equipment_type_id=lift.id, description='x', location='y'))
+    session.flush()
+    r = client.delete(f'/api/equipment-types/{lift.id}', headers=h)
+    assert r.status_code == 400 and '1 scheduled item(s) still use it' in r.get_json()['error']
+    listed = client.get('/api/equipment-types', headers=h).get_json()['items']
+    assert 'lift' in [i['key'] for i in listed] and 'crane' not in [i['key'] for i in listed]

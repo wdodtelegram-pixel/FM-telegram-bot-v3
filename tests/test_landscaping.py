@@ -108,7 +108,7 @@ def test_generate_only_the_chosen_areas(session, clean):
     assert ls.generate_visits((2027, 1), 1, area_ids={a.id}, today=TODAY)['created'] == 1
 
 
-def test_grid_shows_planned_open_done_and_overdue(session, clean):
+def test_grid_shows_planned_open_and_done(session, clean):
     a = area(1, 'Butterfly Garden')
     ls.generate_visits((2026, 12), 4, include_past=True, today=D(2026, 12, 1))
     jobs = {j.job_ref: j for j in MaintenanceJob.query.all()}
@@ -120,7 +120,7 @@ def test_grid_shows_planned_open_done_and_overdue(session, clean):
     assert cells['2026-12']['state'] == 'done' and cells['2026-12']['date'] == '2026-12-07'
     assert cells['2027-01']['state'] == 'open' and cells['2027-01']['job_ref'] == ls.visit_ref(a, (2027, 1))
     jobs[ls.visit_ref(a, (2027, 2))].estimated_completion = D(2026, 12, 1); session.flush()
-    assert ls.grid((2026, 12), 5, today=TODAY)['areas'][0]['cells']['2027-02']['state'] == 'overdue'
+    assert ls.grid((2026, 12), 5, today=TODAY)['areas'][0]['cells']['2027-02']['state'] == 'open'       # past its week: still just scheduled
     assert cells['2027-04']['state'] == 'planned' and cells['2027-04']['job_id'] is None
     assert g['areas'][0]['visits'] == 4
 

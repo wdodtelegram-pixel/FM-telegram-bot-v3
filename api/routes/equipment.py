@@ -35,3 +35,13 @@ def update_type(type_id):
     except equipment.EquipmentError as exc:
         raise ApiError(str(exc), 400)
     return jsonify(ser.etype(t))
+
+
+@bp.delete('/equipment-types/<int:type_id>')
+@authn.require_master
+def delete_type(type_id):
+    try:
+        equipment.delete_type(type_id)
+    except equipment.EquipmentError as exc:
+        raise ApiError(str(exc), 404 if 'No such' in str(exc) else 400)
+    return '', 204

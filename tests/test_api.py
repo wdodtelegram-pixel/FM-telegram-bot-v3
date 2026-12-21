@@ -116,7 +116,7 @@ def seed_store(session):
 def test_dashboard_counts_all_three_stores(client, master, session):
     seed_store(session)
     d = client.get('/api/dashboard', headers=auth(client)).get_json()
-    assert d['scheduled']['total'] >= 2 and d['scheduled']['today'] >= 1 and d['scheduled']['overdue'] >= 1
+    assert d['scheduled']['total'] >= 2 and d['scheduled']['today'] >= 1 and 'overdue' not in d['scheduled']
     assert d['reports']['unscheduled'] >= 1 and d['access']['master_control'] >= 1
     assert any(t['key'] == 'event' for t in d['scheduled']['by_type'])
 

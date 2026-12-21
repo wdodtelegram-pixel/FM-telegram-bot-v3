@@ -51,7 +51,7 @@ def _render_my_jobs(member_id):
 
 
 _SORT_CODES = {'s': 'soonest', 'l': 'latest', 't': 'trade'}
-_SHOW_CODES = {'a': 'all', 'o': 'overdue', 'w': 'week', 'm': 'month'}
+_SHOW_CODES = {'a': 'all', 'w': 'week', 'm': 'month'}
 _SORT_NEXT = {'s': 'l', 'l': 't', 't': 's'}
 
 
@@ -72,12 +72,10 @@ def upcoming_keyboard(sort, show, page, pages):
     def data(srt=sort, shw=show, pg=0):
         return f"m:up:{srt}:{shw}:{pg}"
     sort_label = {'s': 'Soonest first', 'l': 'Latest first', 't': 'By trade'}[sort]
-    chips = [("All", 'a'), ("🔴 Overdue", 'o'), ("🟡 This week", 'w'), ("🗓 This month", 'm')]
+    chips = [("All", 'a'), ("🟡 This week", 'w'), ("🗓 This month", 'm')]
     rows = [[InlineKeyboardButton(f"↕ Sort: {sort_label}", callback_data=data(srt=_SORT_NEXT[sort], pg=0))],
             [InlineKeyboardButton(("✔ " if code == show else "") + label, callback_data=data(shw=code))
-             for label, code in chips[:2]],
-            [InlineKeyboardButton(("✔ " if code == show else "") + label, callback_data=data(shw=code))
-             for label, code in chips[2:]]]
+             for label, code in chips]]
     if pages > 1:
         paging = []
         if page > 0:
@@ -91,6 +89,7 @@ def upcoming_keyboard(sort, show, page, pages):
 @require_member
 async def upcoming_command(update, context, user, sort='s', show='a', page=0):
     """/upcoming -- everything not done, sorted by date; sort, filter and page with the buttons."""
+    show = show if show in _SHOW_CODES else 'a'          # an old message may still carry the removed Overdue button
     try:
         text, pages, page = await run_db(_render_upcoming, sort, show, page)
         await reply(update, text, upcoming_keyboard(sort, show, page, pages))
@@ -203,38 +202,32 @@ async def refresh_command(update, context, user):
 
 # --- calendar --------------------------------------------------------------
 CALENDAR_WINDOWS = {'today': 0, 'week': 6, 'month': 29}
-CALENDAR_TITLES = {'today': 'Today', 'week': 'Next 7 days', 'month': 'Next 30 days',
-                   'overdue': 'Overdue maintenance'}
+CALENDAR_TITLES = {'today': 'Today', 'week': 'Next 7 days', 'month': 'Next 30 days'}
 
 
 def _render_calendar(mode, today):
-    if mode == 'overdue':
-        entries = maintenance_service.overdue_entries(today)
-        return formatters.calendar_message(
-            CALENDAR_TITLES[mode], entries, today,
-            empty="✅ Nothing is overdue.", show_overdue_hint=False)
-
     end = today + datetime.timedelta(days=CALENDAR_WINDOWS[mode])
     entries = maintenance_service.calendar_entries(today, end)
-    overdue = len(maintenance_service.overdue_entries(today))
     return formatters.calendar_message(
         CALENDAR_TITLES[mode], entries, today,
-        empty="Nothing scheduled in this period.", overdue_count=overdue)
+        empty="Nothing scheduled in this period.")
 
 
 @require_member
 async def calendar_command(update, context, user, mode=None):
     """
-    /calendar [today|week|month|overdue], plus the /today and /overdue shortcuts.
+    /calendar [today|week|month], plus the /today shortcut.
 
     `mode` is bound by functools.partial for the shortcuts; for /calendar it
     comes from the first argument and defaults to a week.
     """
+    if mode is not None and mode not in CALENDAR_WINDOWS:
+        mode = 'week'                                    # an old message may still carry the removed Overdue button
     if mode is None:
         arg = (context.args[0].lower() if context.args else 'week')
         if arg not in CALENDAR_TITLES:
             await reply(update, "Use <code>/calendar today</code>, <code>week</code>, "
-                                "<code>month</code> or <code>overdue</code>.")
+                                "or <code>month</code>.")
             return
         mode = arg
     try:

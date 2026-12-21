@@ -8,7 +8,14 @@ function Editor({ item, onClose, onSaved }) {
   const isNew = !item;
   const [form, setForm] = useState({ key: "", name: item?.name || "", emoji: item?.emoji || "", blurb: item?.blurb || "" });
   const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  const remove = async () => {
+    setError("");
+    try { await api.delete(`/equipment-types/${item.id}`); onSaved(`${item.name} deleted.`); }
+    catch (err) { setError(errorMessage(err)); setConfirmDelete(false); }
+  };
 
   const save = async (e) => {
     e.preventDefault(); setError("");
@@ -28,7 +35,15 @@ function Editor({ item, onClose, onSaved }) {
         <Input label="Emoji" placeholder="🏗" value={form.emoji} onChange={set("emoji")} />
         <Input label="Short description" placeholder="Crane servicing" value={form.blurb} onChange={set("blurb")} />
         {!isNew && <p className="text-xs text-gray-500">Renaming updates every scheduled item of this type.</p>}
-        <div className="flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit">Save</Button></div>
+        <div className="flex items-center justify-between gap-2">
+          {!isNew ? (confirmDelete
+            ? <span className="inline-flex items-center gap-2 text-sm">Delete {item.name} for good?
+                <Button variant="danger" size="sm" onClick={remove}>Yes, delete</Button>
+                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>No</Button></span>
+            : <Button variant="danger_outline" onClick={() => setConfirmDelete(true)}>Delete type</Button>) : <span />}
+          <div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit">Save</Button></div>
+        </div>
+        {!isNew && <p className="text-xs text-gray-500">A type can only be deleted when no scheduled item or defect report uses it. Otherwise use Disable, which keeps the data.</p>}
       </form>
     </Modal>
   );
@@ -70,7 +85,7 @@ export default function EquipmentTypes() {
           </tbody>
         </Table>
       </Card>
-      {editing !== undefined && <Editor item={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); toast("Saved."); reload(); }} />}
+      {editing !== undefined && <Editor item={editing} onClose={() => setEditing(undefined)} onSaved={(msg) => { setEditing(undefined); toast(typeof msg === "string" ? msg : "Saved."); reload(); }} />}
     </div>
   );
 }

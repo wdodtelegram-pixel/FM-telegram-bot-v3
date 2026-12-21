@@ -25,13 +25,11 @@ def list_scheduled():
         if t is None:
             raise ApiError('Unknown equipment type', 400)
         q = q.filter(MaintenanceJob.equipment_type_id == t.id)
-    show = request.args.get('show')            # open | done | overdue (default: everything)
+    show = request.args.get('show')            # open | done (default: everything)
     if show == 'open':
         q = q.filter(MaintenanceJob.done.is_(False))
     elif show == 'done':
         q = q.filter(MaintenanceJob.done.is_(True))
-    elif show == 'overdue':
-        q = q.filter(MaintenanceJob.done.is_(False), MaintenanceJob.due_expr() < config.today())
     if request.args.get('zone'):
         q = q.filter(MaintenanceJob.zone == request.args.get('zone', type=int))
     if request.args.get('q'):

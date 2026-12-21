@@ -233,7 +233,7 @@ def generate_visits(start, months, include_past=False, area_ids=None, today=None
 def grid(start, months, today=None):
     """
     The schedule as a grid: {'months': [{'key','label'}], 'areas': [{id, zone, name, tasks, week, cells: {key: cell}}]}.
-    A cell is {'date', 'job_id', 'job_ref', 'state'} with state planned (no item yet), open, done or overdue.
+    A cell is {'date', 'job_id', 'job_ref', 'state'} with state planned (no item yet), open or done.
     """
     today = today or config.today()
     cols = month_list(start, months)
@@ -251,8 +251,7 @@ def grid(start, months, today=None):
                 cells[key] = {'date': planned.isoformat(), 'job_id': None, 'job_ref': None, 'state': 'planned'}
                 continue
             date = (job.starts_at.date() if job.starts_at else job.due_date) or planned
-            due = job.due_date or date
-            state = 'done' if job.done else 'overdue' if due < today else 'open'
+            state = 'done' if job.done else 'open'
             cells[key] = {'date': date.isoformat(), 'job_id': job.id, 'job_ref': job.job_ref, 'state': state}
         areas.append({'id': area.id, 'zone': area.zone, 'name': area.name, 'tasks': area.tasks, 'week': area.week,
                       'visits': sum(1 for c in cells.values() if c['job_id']), 'cells': cells})

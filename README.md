@@ -86,8 +86,8 @@ Contents: [First sign-in](#first-sign-in-creating-the-admin-account) · [Capabil
 | 7 | **A layered, uncluttered menu**: `/start` greets you by name and offers Maintenance, Defects, Schedule, Others; each opens its sub-menu in place (Maintenance > Service > dashboard or a trade). Typed shortcuts still work | buttons; `/menu` `/service` `/acmv` `/defects` `/calendar` | members |
 | 8 | **Assign any item to a person** (scheduled item, event or defect), including a Telegram-only end user. They get a Telegram message when it is assigned, and a reminder the day before a scheduled item is due. The assignee shows in Telegram and on the website | website → Telegram | master control assigns; the assignee is any member |
 | 8b | **Edit, add and delete from the website**: every field of a scheduled item or event, and of a defect report (status, priority, type, location, equipment, time), plus *New item* | website | master control |
-| 8d | **Upcoming overview in Telegram**: every not-done maintenance item in one list (Maintenance > Upcoming, or `/upcoming`), overdue first, with a **sort by date** button (soonest / latest / by trade), filter chips (all, overdue, this week, this month) and paging | Telegram | members |
-| 8c | **Major maintenance**: a separate tab and table for overhauls, replacements and refurbishments (project name, scope, contractor, building, start and end, assigned person). **No budget, no status**: the dates decide the phase (upcoming, ongoing, finished). Add, edit, delete, assign and **import from CSV** on the website; members see a read-only list in Telegram (`/major`). Kept out of the routine dashboard, overdue list and calendar | website; Telegram `/major` | master control edits; members view |
+| 8d | **Upcoming overview in Telegram**: every not-done maintenance item in one list (Maintenance > Upcoming, or `/upcoming`), earliest date first, each showing its start and end, with a **sort by date** button (soonest / latest / by trade), filter chips (all, overdue, this week, this month) and paging | Telegram | members |
+| 8c | **Major maintenance**: a separate tab and table for overhauls, replacements and refurbishments (project name, scope, contractor, building, start and end, assigned person). **No budget, no status**: the dates decide the phase (upcoming, ongoing, finished). Add, edit, delete, assign and **import from CSV** on the website; members see a read-only list in Telegram (`/major`). Kept out of the routine dashboard and calendar | website; Telegram `/major` | master control edits; members view |
 | 8e | **Clash detection and recommended dates**: maintenance is checked against WDOD's **operations calendar** (a clash = overlapping times **in the same building**; an event with no matching building is site-wide). The website recommends the next free dates, WDOD **reviews and accepts** them (the slot is re-checked on acceptance), and nothing changes on an item until then. Operations events come from a CSV, are typed in, or are **read from a Google Calendar** (see below) | website | master control |
 | 8f | **Google Calendar sync**: maintenance and major projects are pushed to a Google calendar automatically (Done items stay, marked `[DONE]`), WDOD's operations calendar is read for clash checks, and a read-only `.ics` link lets any calendar app subscribe. Optional: nothing else needs it | website → Google | master control |
 | 9 | Guided flows with Back / Cancel on every step, a 30-minute timeout, typed dates ("25 Nov 14:30") | Telegram | members |
@@ -191,7 +191,7 @@ user**; they do not need a website account. Master control assigns on the websit
 * sends the assignee a **Telegram message** with the item and a *My jobs* / *My defects* button (once per assignment; again if it is
   reassigned to them, or unassigned and assigned again);
 * for scheduled items and events, sends a **reminder the day before** the item starts (or is due), while it is not ticked Done. An
-  item already past its date gets one reminder that says *overdue*. Defects have one occurrence time and no due date, so they get
+  item already past its date gets no reminder (there is no overdue marker). Defects have one occurrence time and no due date, so they get
   the assignment message only;
 * lists it under `/myjobs` or `/mydefects`, and shows *Assigned to* on the item.
 
@@ -263,7 +263,7 @@ Optional, and switched off until you add a key. Three things can happen once it 
 1. **Push (maintenance → Google), optional.** Skip it if maintenance only comes from a CSV: leave `GOOGLE_MAINTENANCE_CALENDAR_ID` empty and nothing is published. Otherwise every scheduled item and major project is written to one Google calendar, the **maintenance calendar**. Titles look
    like `[ACMV] Check belts`, `[DONE] [ACMV] Check belts` once ticked Done, and `[MAJOR] Chiller replacement`; the location is the building, place and
    zone; the description holds the ref, frequency and assignee. It is **one way**: anything you edit inside Google is overwritten on the next sync.
-   Done items stay for a year; not-done items that are overdue are pushed only if their date was in the last 30 days; nothing more than about 13 months
+   Done items stay for a year; not-done items are pushed only if their date was in the last 30 days (or is ahead); nothing more than about 13 months
    ahead. Switched-off trades and deleted items disappear from the calendar.
 2. **Read (Google → clash checks).** WDOD's **operations calendar** is read (from yesterday to 180 days ahead, recurring events expanded) into the
    *Operations calendar* page, so clash detection uses live data. The app **never writes** to it. Events whose location matches a building (name or alias)
@@ -363,8 +363,8 @@ Master control only (Vite · React · Tailwind, the BMS design tokens and conven
 | Page | Does |
 |---|---|
 | Dashboard | counts across the stores; per-equipment-type table |
-| Scheduled & events | filter by type (incl. Event and switched-off trades), Done/overdue, zone, dates, search; a **Done checkbox** on every row; paging; **Edit** any field, **assign** to a person, **delete**; **New item**; **CSV import** with a *check first* dry run and per-line skip reasons. An item with defect reports linked to it cannot be deleted (tick it Done, or deal with the reports first) |
-| Landscaping | the contract's **areas** in Zones 1-4 (import from CSV `zone, area, tasks, week`, add, edit, delete), a **schedule grid** of areas by month (planned / scheduled / done / overdue; click a visit to open it), and **Generate visits**, which creates one Landscaping scheduled item per area and month (safe to repeat; edited or ticked visits are never changed). "Week 2" means the 2nd Monday of the month. The **Zone layouts** view shows the four zones side by side: import each zone's layout plan (a **PDF**, read in the browser, or a PNG/JPG; one PDF with a page per zone fills all four, and empty white margins are cropped), open a zone's **interactive map**, and click **Add pin** to drop a pin where an item or event is. A pin can create a new Landscaping item or Event, link an existing item, or just be a labelled marker; pins show the item's status by colour, can be dragged to move, and open the item. Layouts are stored in the database (max 5 MB each) |
+| Scheduled & events | filter by type (incl. Event and switched-off trades), Done, zone, dates, search; a **Done checkbox** on every row; paging; **Edit** any field, **assign** to a person, **delete**; **New item**; **CSV import** with a *check first* dry run and per-line skip reasons. An item with defect reports linked to it cannot be deleted (tick it Done, or deal with the reports first) |
+| Landscaping | the contract's **areas** in Zones 1-4 (import from CSV `zone, area, tasks, week`, add, edit, delete), a **schedule grid** of areas by month (planned / scheduled / done; click a visit to open it), and **Generate visits**, which creates one Landscaping scheduled item per area and month (safe to repeat; edited or ticked visits are never changed). "Week 2" means the 2nd Monday of the month. The **Zone layouts** view shows the four zones side by side: import each zone's layout plan (a **PDF**, read in the browser, or a PNG/JPG; one PDF with a page per zone fills all four, and empty white margins are cropped), open a zone's **interactive map**, and click **Add pin** to drop a pin where an item or event is. A pin can create a new Landscaping item or Event, link an existing item, or just be a labelled marker; pins show the item's status by colour, can be dragged to move, and open the item. Layouts are stored in the database (max 5 MB each) |
 | Major maintenance | list with phase badges (ongoing / upcoming / finished); filter by phase, building, search; **New project**, **Edit** (all fields, assignee), **delete**, **CSV import** with *check first*. The dashboard has a Major maintenance card |
 | Review dates | recommended dates waiting for WDOD: current dates, clashes, three recommended slots (or your own), **Accept** / **Reject**; bulk *Recommend dates*; a count in the nav; a **Highlight clashes** filter (clash type, building, time of day, date range, text) that highlights matching items and dims the rest, or shows only the matches |
 | Operations calendar | WDOD's own events: list, add, edit, delete, **CSV import** (check first), matched to buildings; site-wide badge |
@@ -372,7 +372,7 @@ Master control only (Vite · React · Tailwind, the BMS design tokens and conven
 | Buildings | names and **aliases** used to match operations events to buildings |
 | Defect reports | filter by kind/type/status; detail with matched scheduled item, reports added to it, history; **Edit** (title, description, status, priority, type, location, equipment, time), **assign**, **delete** (soft: the row stays in the database). Status changes are added to the history |
 | Access | pending requests (Approve / Approve as master / Deny), tier, link a web account, revoke, reconsider |
-| Equipment types | add, rename, change emoji/description, enable/disable |
+| Equipment types | add, rename, change emoji/description, enable/disable, and **delete** a category from its Edit window (refused, with the counts, while any scheduled item or defect report still uses it: disable it instead to keep the data) |
 
 ---
 
@@ -547,17 +547,20 @@ you ▸ (taps ACMV)
   │ 
   │ ⚪ Replace chiller filters  ACMV-001
   │    📍 Location: Level 3 Plant Room
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Sun 20 Dec 2026 09:00
+  │    🏁 End: Sun 20 Dec 2026 17:00
   │    🔁 Frequency: Quarterly
   │ 
   │ ⚪ Cooling tower belt check  ACMV-002
   │    📍 Location: Roof
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Tue 22 Dec 2026 09:00
+  │    🏁 End: Tue 22 Dec 2026 12:00
   │    🔁 Frequency: Monthly
   │ 
   │ ✅ Chilled water pump inspection  ACMV-000
   │    📍 Location: Basement plant room
-  │    🗓 Due: Week 2 November 2026
+  │    🗓 Start: Mon 30 Nov 2026 09:00
+  │    🏁 End: Mon 30 Nov 2026 12:00
   │    🔁 Frequency: Yearly
   │    ✅ Done
   │ 
@@ -580,18 +583,18 @@ you ▸ (taps Dashboard: all trades)
   │ 📋 Routine Maintenance Dashboard
   │ 
   │ ❄️ ACMV  (/acmv)
-  │    🔴 0 overdue   🟡 2 due this week   ✅ 1 done   — 3 item(s)
+  │    🟡 2 due this week   ✅ 1 done   — 3 item(s)
   │ 
   │ 🛗 Lift & Escalator  (/lift)
-  │    🔴 0 overdue   🟡 1 due this week   ✅ 0 done   — 1 item(s)
+  │    🟡 1 due this week   ✅ 0 done   — 1 item(s)
   │ 
   │ 🌳 Landscaping  (/landscaping)
-  │    🔴 1 overdue   🟡 1 due this week   ✅ 0 done   — 2 item(s)
+  │    🟡 1 due this week   ✅ 0 done   — 2 item(s)
   │ 
   │ ──────────────
-  │ Total: 6 item(s) · 1 done · 1 overdue · 4 due this week
+  │ Total: 6 item(s) · 1 done · 4 due this week
   │ 
-  │ 🔴 Overdue  🟡 Due in the next 7 days  ✅ Done
+  │ 🟡 Due in the next 7 days  ✅ Done
   │ Tap a trade command above for the details.
   └────────────────────────────────────────────────────
   [ ⬅️ Back ]  [ 🏠 Home ]
@@ -599,7 +602,7 @@ you ▸ (taps Dashboard: all trades)
 
 #### The other branches: Schedule, Defects, Others
 
-Schedule: find by date (guided), today, next 7 or 30 days, overdue. Defects: report one (guided), open defects, my defects. Others: my account, Access (master control only), help.
+Schedule: find by date (guided), today, next 7 or 30 days. Defects: report one (guided), open defects, my defects. Others: my account, Access (master control only), help.
 
 ```text
 you ▸ /start
@@ -621,16 +624,14 @@ you ▸ (taps Schedule)
   └────────────────────────────────────────────────────
   [ 🔎 Find by date ]
   [ Today ]  [ Next 7 days ]
-  [ Next 30 days ]  [ ⚠️ Overdue ]
+  [ Next 30 days ]
   [ ⬅️ Back ]
 you ▸ (taps Today)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 📅 Today
   │ 
-  │ Fri 04 Dec 2026 (today)
+  │ Sun 20 Dec 2026 (today)
   │    ⚪ Replace chiller filters — Level 3 Plant Room ACMV-001 · due
-  │ 
-  │ ⚠️ 1 overdue — see /overdue
   └────────────────────────────────────────────────────
   [ ⬅️ Back ]  [ 🏠 Home ]
 you ▸ (taps Home)
@@ -698,7 +699,7 @@ you ▸ /whoami
   │ 
   │    Name: Priya Nair
   │    Access: end user (Telegram)
-  │    Web account: linked (#4148) — /myjobs, /mydefects and
+  │    Web account: linked (#3883) — /myjobs, /mydefects and
   │    assignment alerts work
   │ 
   │ Access is managed by master control.
@@ -735,11 +736,11 @@ you ▸ /events
   [ ✖️ Cancel ]
 you ▸ (taps Today)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ 📅 Today · Fri 04 Dec 2026
+  │ 📅 Today · Sun 20 Dec 2026
   │ 
   │ ❄️ ACMV
   │    ⚪ Replace chiller filters — Level 3 Plant Room ACMV-001
-  │       🕒 Fri 04 Dec 09:00–17:00
+  │       🕒 Sun 20 Dec 09:00–17:00
   └────────────────────────────────────────────────────
   [ 📅 New query ]  [ 🏠 Home ]
 ```
@@ -774,9 +775,9 @@ you ▸ whenever
   │ Try 25 Nov, 25/11/2026 or 25 Nov - 30 Nov.
   └────────────────────────────────────────────────────
   [ ✖️ Cancel ]
-you ▸ 07 Dec
+you ▸ 23 Dec
   ┌─ bot ───────────────────────────────────────────────
-  │ 📅 Mon 07 Dec 2026
+  │ 📅 Wed 23 Dec 2026
   │ 
   │ Nothing is scheduled in that period.
   └────────────────────────────────────────────────────
@@ -845,7 +846,7 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Fri 04 Dec 2026 06:27
+  │    🕒 When: Sun 20 Dec 2026 14:16
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: Level 3 plant room
   │ 
@@ -860,7 +861,7 @@ you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
   │ ✅ Recorded against scheduled item ACMV-001.
   │ 
-  │ 🛠 Chiller filters look blocked  #1222
+  │ 🛠 Chiller filters look blocked  #521
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -912,12 +913,12 @@ you ▸ Podium garden, Zone 1
   [ ⬅️ Back ]  [ ✖️ Cancel ]
 you ▸ Sprinkler head leaking onto the path
   ┌─ bot ───────────────────────────────────────────────
-  │ 🔎 Possible match 1 of 1  (58% similar)
+  │ 🔎 Possible match 1 of 1  (63% similar)
   │ 
   │ 📌 Scheduled item
   │ LAND-002: Lawn mowing and edging (Podium garden)
   │ 
-  │ Why: same equipment type · 1 day(s) from its scheduled time ·
+  │ Why: same equipment type · falls within its scheduled time ·
   │    similar location
   │ 
   │ Is this what you are reporting?
@@ -982,7 +983,7 @@ you ▸ Cooling tower fan grinding again
   │ 🔎 Possible match 1 of 2  (92% similar)
   │ 
   │ 🛠 Earlier unscheduled report
-  │ #1221: Cooling tower fan is grinding loudly (Roof cooling tower
+  │ #520: Cooling tower fan is grinding loudly (Roof cooling tower
   │    2)
   │ 
   │ Why: same equipment type · reported around the same time ·
@@ -998,22 +999,22 @@ you ▸ (taps Yes, this one)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 🔍 Ready to submit
   │ 
-  │    🕒 When: Fri 04 Dec 2026 06:27
+  │    🕒 When: Sun 20 Dec 2026 14:16
   │    🔧 Equipment type: ❄️ ACMV
   │    📍 Location: cooling tower 2 on the roof
   │ 
   │ Cooling tower fan grinding again
   │ 
-  │ Added to the earlier report #1221: Cooling tower fan is
-  │    grinding loudly (Roof cooling tower 2).
+  │ Added to the earlier report #520: Cooling tower fan is grinding
+  │    loudly (Roof cooling tower 2).
   └────────────────────────────────────────────────────
   [ ✅ Submit ]
   [ ⬅️ Back ]  [ ✖️ Cancel ]
 you ▸ (taps Submit)
   ┌─ bot (edited in place) ─────────────────────────────
-  │ ✅ Added to the earlier report #1221.
+  │ ✅ Added to the earlier report #520.
   │ 
-  │ 🛠 Cooling tower fan grinding again  #1223
+  │ 🛠 Cooling tower fan grinding again  #522
   │ 
   │ Thank you. It has been logged.
   └────────────────────────────────────────────────────
@@ -1109,17 +1110,20 @@ you ▸ /acmv
   │ 
   │ ⚪ Replace chiller filters  ACMV-001
   │    📍 Location: Level 3 Plant Room
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Sun 20 Dec 2026 09:00
+  │    🏁 End: Sun 20 Dec 2026 17:00
   │    🔁 Frequency: Quarterly
   │ 
   │ ⚪ Cooling tower belt check  ACMV-002
   │    📍 Location: Roof
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Tue 22 Dec 2026 09:00
+  │    🏁 End: Tue 22 Dec 2026 12:00
   │    🔁 Frequency: Monthly
   │ 
   │ ✅ Chilled water pump inspection  ACMV-000
   │    📍 Location: Basement plant room
-  │    🗓 Due: Week 2 November 2026
+  │    🗓 Start: Mon 30 Nov 2026 09:00
+  │    🏁 End: Mon 30 Nov 2026 12:00
   │    🔁 Frequency: Yearly
   │    ✅ Done
   │ 
@@ -1140,7 +1144,8 @@ you ▸ (taps Lift)
   │ 
   │ ⚪ Quarterly lift inspection  LIFT-001
   │    📍 Location: Block A lifts
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Mon 21 Dec 2026 10:00
+  │    🏁 End: Mon 21 Dec 2026 12:00
   │    🔁 Frequency: Quarterly
   │ 
   │ ──────────────
@@ -1159,17 +1164,17 @@ you ▸ /pending
   │ ⏳ Outstanding (all trades)
   │ 
   │ ❄️ ACMV
-  │    ⚪ Replace chiller filters — Level 3 Plant Room — due Week 1
+  │    ⚪ Replace chiller filters — Level 3 Plant Room — due Week 3
   │    December 2026
-  │    ⚪ Cooling tower belt check — Roof — due Week 1 December 2026
+  │    ⚪ Cooling tower belt check — Roof — due Week 4 December 2026
   │ 
   │ 🛗 Lift & Escalator
-  │    ⚪ Quarterly lift inspection — Block A lifts — due Week 1
+  │    ⚪ Quarterly lift inspection — Block A lifts — due Week 3
   │    December 2026
   │ 
   │ 🌳 Landscaping
-  │    🔴 Hedge trimming — Entrance drive — due Week 1 December 2026
-  │    ⚪ Lawn mowing and edging — Podium garden — due Week 1
+  │    ⚪ Hedge trimming — Entrance drive — due Week 3 December 2026
+  │    ⚪ Lawn mowing and edging — Podium garden — due Week 3
   │    December 2026
   │ 
   │ 5 outstanding item(s) in total.
@@ -1186,16 +1191,18 @@ you ▸ /myjobs
   ┌─ bot ───────────────────────────────────────────────
   │ 🔧 Your Maintenance Jobs
   │ 
-  │ 🔴 Hedge trimming  LAND-001
+  │ ⚪ Hedge trimming  LAND-001
   │    📍 Location: Entrance drive
   │    🗺 Zone: 2
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Thu 17 Dec 2026 09:00
+  │    🏁 End: Thu 17 Dec 2026 13:00
   │    🔁 Frequency: Monthly
   │    👤 Assigned to: Tess Tan
   │ 
   │ ⚪ Replace chiller filters  ACMV-001
   │    📍 Location: Level 3 Plant Room
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Sun 20 Dec 2026 09:00
+  │    🏁 End: Sun 20 Dec 2026 17:00
   │    🔁 Frequency: Quarterly
   │    👤 Assigned to: Tess Tan
   │ 
@@ -1218,49 +1225,47 @@ you ▸ /defects
   ┌─ bot ───────────────────────────────────────────────
   │ 🛠 Open Defects
   │ 
-  │ 🔴 Cooling tower fan is grinding loudly  #1221
+  │ 🔴 Cooling tower fan is grinding loudly  #520
   │    📊 Status: Open
   │    🔸 Priority: medium
-  │    🗓 Reported: 04 Dec 2026
+  │    🗓 Reported: 20 Dec 2026
   │ 
-  │ 🔴 Chiller filters look blocked  #1222
+  │ 🔴 Chiller filters look blocked  #521
   │    📊 Status: Open
   │    🔸 Priority: medium
-  │    🗓 Reported: 04 Dec 2026
+  │    🗓 Reported: 20 Dec 2026
   │ 
   │ 2 defect(s).
   └────────────────────────────────────────────────────
   [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
-#### /calendar and /overdue
+#### /calendar and /today
 
-`/calendar [today|week|month|overdue]` and the /today and /overdue shortcuts.
+`/calendar [today|week|month]` and the /today shortcut.
 
 ```text
 you ▸ /calendar
   ┌─ bot ───────────────────────────────────────────────
   │ 📅 Next 7 days
   │ 
-  │ Fri 04 Dec 2026 (today)
+  │ Sun 20 Dec 2026 (today)
   │    ⚪ Replace chiller filters — Level 3 Plant Room ACMV-001 · due
   │ 
-  │ Sat 05 Dec 2026 (tomorrow)
+  │ Mon 21 Dec 2026 (tomorrow)
   │    ⚪ Lawn mowing and edging — Podium garden LAND-002 · due
   │    ⚪ Quarterly lift inspection — Block A lifts LIFT-001 · due
   │ 
-  │ Sun 06 Dec 2026
+  │ Tue 22 Dec 2026
   │    ⚪ Cooling tower belt check — Roof ACMV-002 · due
-  │ 
-  │ ⚠️ 1 overdue — see /overdue
   └────────────────────────────────────────────────────
   [ ⬅️ Back ]  [ 🏠 Home ]
-you ▸ /overdue
+you ▸ /today
   ┌─ bot ───────────────────────────────────────────────
-  │ 📅 Overdue maintenance
+  │ 📅 Today
   │ 
-  │ Tue 01 Dec 2026 (3 days overdue)
-  │    🔴 Hedge trimming — Entrance drive LAND-001 · overdue
+  │ Sun 20 Dec 2026 (today)
+  │    ⚪ Replace chiller filters — Level 3 Plant Room ACMV-001 · due
   └────────────────────────────────────────────────────
   [ ⬅️ Back ]  [ 🏠 Home ]
 ```
@@ -1293,11 +1298,11 @@ Anyone with access can be assigned, including a Telegram-only end user. They are
   ┌─ bot → Tess ────────────────────────────────────────
   │ 🔔 A defect has been assigned to you.
   │ 
-  │ 🔴 Water leak at B2 pump room  #1224
+  │ 🔴 Water leak at B2 pump room  #523
   │    📊 Status: Open
   │    🔺 Priority: high
   │    👤 Assigned to: Tess Tan
-  │    🗓 Reported: 04 Dec 2026
+  │    🗓 Reported: 20 Dec 2026
   │ 
   │ Steady drip from the main valve.
   │ 
@@ -1309,7 +1314,8 @@ Anyone with access can be assigned, including a Telegram-only end user. They are
   │ 
   │ ⚪ Replace chiller filters  ACMV-001
   │    📍 Location: Level 3 Plant Room
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Sun 20 Dec 2026 09:00
+  │    🏁 End: Sun 20 Dec 2026 17:00
   │    🔁 Frequency: Quarterly
   │    👤 Assigned to: Tess Tan
   │ 
@@ -1320,10 +1326,11 @@ Anyone with access can be assigned, including a Telegram-only end user. They are
   ┌─ bot → Tess ────────────────────────────────────────
   │ 🔔 A scheduled item has been assigned to you.
   │ 
-  │ 🔴 Hedge trimming  LAND-001
+  │ ⚪ Hedge trimming  LAND-001
   │    📍 Location: Entrance drive
   │    🗺 Zone: 2
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Thu 17 Dec 2026 09:00
+  │    🏁 End: Thu 17 Dec 2026 13:00
   │    🔁 Frequency: Monthly
   │    👤 Assigned to: Tess Tan
   │ 
@@ -1337,7 +1344,7 @@ Anyone with access can be assigned, including a Telegram-only end user. They are
   │ 🟡 Chiller plant replacement  MAJ-001
   │    📝 Replace two water-cooled chillers and pipework
   │    🏢 Contractor: Carrier Pte Ltd
-  │    🗓 24 Nov 09:00 → 24 Dec 09:00  ·  ongoing
+  │    🗓 10 Dec 09:00 → 09 Jan 09:00  ·  ongoing
   │    👤 Assigned to: Tess Tan
   │ 
   │ Tap My jobs below, or send /myjobs, to see everything assigned
@@ -1348,30 +1355,18 @@ Anyone with access can be assigned, including a Telegram-only end user. They are
 
 #### Reminder before an item is due
 
-A scheduled item assigned to someone is reminded the day before it starts (or is due), while it is not Completed. Past its date, the reminder says overdue. Sent once.
+A scheduled item assigned to someone is reminded the day before it starts (or is due), while it is not Done. An item already past its date gets no reminder. Sent once.
 
 ```text
-· The next day, for an item due tomorrow or already past its date (once each):
+· The day before an item is due (once):
   ┌─ bot → Tess ────────────────────────────────────────
   │ ⏰ Reminder: an item assigned to you is due soon.
   │ 
   │ ⚪ Replace chiller filters  ACMV-001
   │    📍 Location: Level 3 Plant Room
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Sun 20 Dec 2026 09:00
+  │    🏁 End: Sun 20 Dec 2026 17:00
   │    🔁 Frequency: Quarterly
-  │    👤 Assigned to: Tess Tan
-  │ 
-  │ Send /myjobs to see everything assigned to you.
-  └────────────────────────────────────────────────────
-  [ 👤 My jobs ]  [ 🏠 Home ]
-  ┌─ bot → Tess ────────────────────────────────────────
-  │ ⏰ Overdue: an item assigned to you is past its date.
-  │ 
-  │ 🔴 Hedge trimming  LAND-001
-  │    📍 Location: Entrance drive
-  │    🗺 Zone: 2
-  │    🗓 Due: Week 1 December 2026
-  │    🔁 Frequency: Monthly
   │    👤 Assigned to: Tess Tan
   │ 
   │ Send /myjobs to see everything assigned to you.
@@ -1393,7 +1388,7 @@ you ▸ /major
   │ 🟡 Chiller plant replacement  MAJ-001
   │    📝 Replace two water-cooled chillers and pipework
   │    🏢 Contractor: Carrier Pte Ltd
-  │    🗓 24 Nov 09:00 → 24 Dec 09:00  ·  ongoing
+  │    🗓 10 Dec 09:00 → 09 Jan 09:00  ·  ongoing
   │    👤 Assigned to: Tess Tan
   │ 
   │ Upcoming (1)
@@ -1401,7 +1396,7 @@ you ▸ /major
   │ ⚪ Lift 3 modernisation  MAJ-002
   │    📝 New controller and drive
   │    🏢 Contractor: Otis Engineering
-  │    🗓 18 Dec 09:00 → 04 Mar 09:00  ·  upcoming
+  │    🗓 03 Jan 09:00 → 20 Mar 09:00  ·  upcoming
   │ 
   │ 1 finished project(s) hidden.
   └────────────────────────────────────────────────────
@@ -1416,7 +1411,7 @@ you ▸ (taps Show finished)
   │ 🟡 Chiller plant replacement  MAJ-001
   │    📝 Replace two water-cooled chillers and pipework
   │    🏢 Contractor: Carrier Pte Ltd
-  │    🗓 24 Nov 09:00 → 24 Dec 09:00  ·  ongoing
+  │    🗓 10 Dec 09:00 → 09 Jan 09:00  ·  ongoing
   │    👤 Assigned to: Tess Tan
   │ 
   │ Upcoming (1)
@@ -1424,14 +1419,14 @@ you ▸ (taps Show finished)
   │ ⚪ Lift 3 modernisation  MAJ-002
   │    📝 New controller and drive
   │    🏢 Contractor: Otis Engineering
-  │    🗓 18 Dec 09:00 → 04 Mar 09:00  ·  upcoming
+  │    🗓 03 Jan 09:00 → 20 Mar 09:00  ·  upcoming
   │ 
   │ Finished (1)
   │ 
   │ ✅ Irrigation upgrade  MAJ-000
   │    📝 New controllers for Zones 1 to 4
   │    🏢 Contractor: GreenScape
-  │    🗓 05 Oct 09:00 → 04 Nov 09:00  ·  finished
+  │    🗓 21 Oct 09:00 → 20 Nov 09:00  ·  finished
   └────────────────────────────────────────────────────
   [ ⬅️ Hide finished ]
   [ ⬅️ Back ]  [ 🏠 Home ]
@@ -1446,16 +1441,18 @@ you ▸ /myjobs
   ┌─ bot ───────────────────────────────────────────────
   │ 🔧 Your Maintenance Jobs
   │ 
-  │ 🔴 Hedge trimming  LAND-001
+  │ ⚪ Hedge trimming  LAND-001
   │    📍 Location: Entrance drive
   │    🗺 Zone: 2
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Thu 17 Dec 2026 09:00
+  │    🏁 End: Thu 17 Dec 2026 13:00
   │    🔁 Frequency: Monthly
   │    👤 Assigned to: Tess Tan
   │ 
   │ ⚪ Replace chiller filters  ACMV-001
   │    📍 Location: Level 3 Plant Room
-  │    🗓 Due: Week 1 December 2026
+  │    🗓 Start: Sun 20 Dec 2026 09:00
+  │    🏁 End: Sun 20 Dec 2026 17:00
   │    🔁 Frequency: Quarterly
   │    👤 Assigned to: Tess Tan
   │ 
@@ -1464,7 +1461,7 @@ you ▸ /myjobs
   │ 🟡 Chiller plant replacement  MAJ-001
   │    📝 Replace two water-cooled chillers and pipework
   │    🏢 Contractor: Carrier Pte Ltd
-  │    🗓 24 Nov 09:00 → 24 Dec 09:00  ·  ongoing
+  │    🗓 10 Dec 09:00 → 09 Jan 09:00  ·  ongoing
   │    👤 Assigned to: Tess Tan
   │ 
   │ 3 item(s) assigned to you.
@@ -1474,63 +1471,66 @@ you ▸ /myjobs
 
 #### /upcoming  (Maintenance > Upcoming)
 
-Everything not yet done, in one list, with the counts on top. Overdue work is flagged 🔴 and sorts to the top; the next 7 days are 🟡. The sort button cycles Soonest first, Latest first and By trade; the filter chips show All, Overdue, This week or This month; long lists are paged (8 per page) with Prev and Next. Done items, switched-off trades and Major maintenance are not in it.
+Everything not yet done, in one list, with the counts on top. Each item shows its start and end, and the next 7 days are 🟡; there is no overdue marker. The sort button cycles Soonest first, Latest first and By trade; the filter chips show All, This week or This month; long lists are paged (8 per page) with Prev and Next. Done items, switched-off trades and Major maintenance are not in it.
 
 ```text
 you ▸ /upcoming
   ┌─ bot ───────────────────────────────────────────────
   │ 📅 Upcoming maintenance
-  │ 1 overdue · 4 this week · 5 not done
+  │ 4 this week · 5 not done
   │ Showing: All · Sorted: Soonest first
   │ 
-  │ 🔴 Tue 01 Dec  (3 days overdue) — Hedge trimming
+  │ ⚪ Thu 17 Dec 09:00-13:00 — Hedge trimming
   │       Entrance drive · Zone 2 · LAND-001 · Monthly
-  │ 🟡 Fri 04 Dec  (today) — Replace chiller filters
+  │ 🟡 Sun 20 Dec 09:00-17:00  (today) — Replace chiller filters
   │       Level 3 Plant Room · ACMV-001 · Quarterly
-  │ 🟡 Sat 05 Dec  (tomorrow) — Lawn mowing and edging
+  │ 🟡 Mon 21 Dec 09:00-13:00  (tomorrow) — Lawn mowing and edging
   │       Podium garden · Zone 1 · LAND-002 · Weekly
-  │ 🟡 Sat 05 Dec  (tomorrow) — Quarterly lift inspection
+  │ 🟡 Mon 21 Dec 10:00-12:00  (tomorrow) — Quarterly lift inspection
   │       Block A lifts · LIFT-001 · Quarterly
-  │ 🟡 Sun 06 Dec  (in 2 days) — Cooling tower belt check
+  │ 🟡 Tue 22 Dec 09:00-12:00  (in 2 days) — Cooling tower belt check
   │       Roof · ACMV-002 · Monthly
   └────────────────────────────────────────────────────
   [ ↕ Sort: Soonest first ]
-  [ ✔ All ]  [ 🔴 Overdue ]
-  [ 🟡 This week ]  [ 🗓 This month ]
+  [ ✔ All ]  [ 🟡 This week ]  [ 🗓 This month ]
   [ ⬅️ Back ]  [ 🏠 Home ]
 you ▸ (taps Sort: Soonest first)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 📅 Upcoming maintenance
-  │ 1 overdue · 4 this week · 5 not done
+  │ 4 this week · 5 not done
   │ Showing: All · Sorted: Latest first
   │ 
-  │ 🟡 Sun 06 Dec  (in 2 days) — Cooling tower belt check
+  │ 🟡 Tue 22 Dec 09:00-12:00  (in 2 days) — Cooling tower belt check
   │       Roof · ACMV-002 · Monthly
-  │ 🟡 Sat 05 Dec  (tomorrow) — Lawn mowing and edging
+  │ 🟡 Mon 21 Dec 09:00-13:00  (tomorrow) — Lawn mowing and edging
   │       Podium garden · Zone 1 · LAND-002 · Weekly
-  │ 🟡 Sat 05 Dec  (tomorrow) — Quarterly lift inspection
+  │ 🟡 Mon 21 Dec 10:00-12:00  (tomorrow) — Quarterly lift inspection
   │       Block A lifts · LIFT-001 · Quarterly
-  │ 🟡 Fri 04 Dec  (today) — Replace chiller filters
+  │ 🟡 Sun 20 Dec 09:00-17:00  (today) — Replace chiller filters
   │       Level 3 Plant Room · ACMV-001 · Quarterly
-  │ 🔴 Tue 01 Dec  (3 days overdue) — Hedge trimming
+  │ ⚪ Thu 17 Dec 09:00-13:00 — Hedge trimming
   │       Entrance drive · Zone 2 · LAND-001 · Monthly
   └────────────────────────────────────────────────────
   [ ↕ Sort: Latest first ]
-  [ ✔ All ]  [ 🔴 Overdue ]
-  [ 🟡 This week ]  [ 🗓 This month ]
+  [ ✔ All ]  [ 🟡 This week ]  [ 🗓 This month ]
   [ ⬅️ Back ]  [ 🏠 Home ]
-you ▸ (taps Overdue)
+you ▸ (taps This week)
   ┌─ bot (edited in place) ─────────────────────────────
   │ 📅 Upcoming maintenance
-  │ 1 overdue · 4 this week · 5 not done
-  │ Showing: Overdue · Sorted: Latest first
+  │ 4 this week · 5 not done
+  │ Showing: This week · Sorted: Latest first
   │ 
-  │ 🔴 Tue 01 Dec  (3 days overdue) — Hedge trimming
-  │       Entrance drive · Zone 2 · LAND-001 · Monthly
+  │ 🟡 Tue 22 Dec 09:00-12:00  (in 2 days) — Cooling tower belt check
+  │       Roof · ACMV-002 · Monthly
+  │ 🟡 Mon 21 Dec 09:00-13:00  (tomorrow) — Lawn mowing and edging
+  │       Podium garden · Zone 1 · LAND-002 · Weekly
+  │ 🟡 Mon 21 Dec 10:00-12:00  (tomorrow) — Quarterly lift inspection
+  │       Block A lifts · LIFT-001 · Quarterly
+  │ 🟡 Sun 20 Dec 09:00-17:00  (today) — Replace chiller filters
+  │       Level 3 Plant Room · ACMV-001 · Quarterly
   └────────────────────────────────────────────────────
   [ ↕ Sort: Latest first ]
-  [ All ]  [ ✔ 🔴 Overdue ]
-  [ 🟡 This week ]  [ 🗓 This month ]
+  [ All ]  [ ✔ 🟡 This week ]  [ 🗓 This month ]
   [ ⬅️ Back ]  [ 🏠 Home ]
 ```
 
@@ -1540,15 +1540,15 @@ Produced by the real engine from three operations events: "Tower B lobby" matche
 
 ```text
 Item        LIFT-210  Lift 2 safety gear test  (Block 2, Quarterly)
-Planned     Tue 08 Dec 09:00 -> 12:00
+Planned     Tue 22 Dec 09:00 -> 12:00
 
 Clashes on the planned dates:
-  ! Tenant fair  [Block 2]  Tue 08 Dec 08:00 -> 14:00
+  ! Tenant fair  [Block 2]  Tue 22 Dec 08:00 -> 14:00
 
 Recommended dates (same duration, working days only):
-  1. Tue 08 Dec 14:00 -> 17:00   <- first free
-  2. Wed 09 Dec 10:00 -> 13:00
-  3. Thu 10 Dec 09:00 -> 12:00
+  1. Tue 22 Dec 14:00 -> 17:00   <- first free
+  2. Wed 23 Dec 10:00 -> 13:00
+  3. Thu 24 Dec 09:00 -> 12:00
 
 Nothing changes until WDOD accepts a recommendation (the date is checked again when accepted).
 ```

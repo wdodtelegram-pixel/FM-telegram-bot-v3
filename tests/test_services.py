@@ -98,33 +98,28 @@ def test_calendar_window_is_inclusive_and_excludes_outside(session, world):
     assert not refs & {'CAL-OUT-LATE', 'CAL-OUT-EARLY'}
 
 
-def test_a_done_item_is_not_in_the_calendar_or_overdue(session, world):
+def test_a_done_item_is_not_in_the_calendar(session, world):
     _job('CAL-DONE', done=True, due=TODAY)
     _job('CAL-OPEN', due=TODAY)
     refs = [j.job_ref for _, _, j in ms.calendar_entries(TODAY, TODAY + datetime.timedelta(days=6))]
     assert 'CAL-OPEN' in refs and 'CAL-DONE' not in refs
 
 
-def test_overdue_excludes_completed_and_undated(session, world):
+def test_there_is_no_overdue_function_any_more(session, world):
+    assert not hasattr(ms, 'overdue_entries')
     _job('OD-LATE', due=TODAY - datetime.timedelta(days=3))
-    _job('OD-DONE', done=True, due=TODAY - datetime.timedelta(days=3))
-    _job('OD-NODATE')
-    refs = [j.job_ref for _, _, j in ms.overdue_entries(TODAY)]
-    assert 'OD-LATE' in refs and 'OD-DONE' not in refs and 'OD-NODATE' not in refs
+    assert 'overdue' not in ms.summary_counts(TODAY)['acmv'] and 'OD-LATE' not in [j.job_ref for _, _, j in ms.calendar_entries(TODAY, TODAY)]
 
 
-def test_calendar_message_groups_by_day_and_flags_overdue(session, world):
+def test_calendar_message_groups_by_day_and_has_no_overdue_text(session, world):
     from core.fm import formatters
     _job('MSG-1', due=TODAY)
     _job('MSG-2', due=TODAY + datetime.timedelta(days=1))
     _job('MSG-OD', due=TODAY - datetime.timedelta(days=2))
     text = formatters.calendar_message(
         'Next 7 days', ms.calendar_entries(TODAY, TODAY + datetime.timedelta(days=6)), TODAY,
-        empty='-', overdue_count=len(ms.overdue_entries(TODAY)))
-    assert '(today)' in text and '(tomorrow)' in text and 'overdue' in text
-    od = formatters.calendar_message('Overdue', ms.overdue_entries(TODAY), TODAY, empty='-',
-                                     show_overdue_hint=False)
-    assert '2 days overdue' in od
+        empty='-')
+    assert '(today)' in text and '(tomorrow)' in text and 'overdue' not in text.lower() and 'MSG-OD' not in text
 
 
 def test_calendar_caps_long_lists(session, world):

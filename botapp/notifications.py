@@ -6,8 +6,8 @@ item assigned to an approved member, sends:
 
 * an **assignment alert** once, when the item is assigned (or reassigned) to them;
 * for scheduled items, a **due reminder** once, from the day before the item's date
-  (its start, else its due date, else its next job date) while it is not Completed.
-  An item already past its date gets the reminder once, marked overdue.
+  (its start, else its due date, else its next job date) while it is not Done.
+  An item already past its date gets no reminder: there is no overdue marker.
 
 Each delivery is recorded in bot_notification_log, so nothing is sent twice. The
 website API never touches Telegram; assigning there just sets the column and the
@@ -77,8 +77,8 @@ def _pending_due(today, now):
             .all())
     for job in jobs:
         day = due_date(job)
-        if day is None or day - _dt.timedelta(days=1) > today:
-            continue
+        if day is None or day - _dt.timedelta(days=1) > today or day < today:
+            continue                                   # not yet in the day-before window, or already past (no overdue reminder)
         assigned = BotNotificationLog.query.filter_by(
             kind='job', ref_id=job.id, member_id=job.assigned_member_id).first()
         if assigned is None or assigned.delivered_at is None:
@@ -92,7 +92,7 @@ def _pending_due(today, now):
             continue
         out.append({'kind': 'job_due', 'ref_id': job.id, 'member_id': job.assigned_member_id,
                     'chat_id': job.assignee.telegram_chat_id,
-                    'text': formatters.job_due_message(job, overdue=day < today)})
+                    'text': formatters.job_due_message(job)})
         if len(out) >= BATCH:
             break
     return out

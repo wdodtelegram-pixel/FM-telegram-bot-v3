@@ -15,9 +15,8 @@ const CELL = {
   planned: "border border-dashed border-gray-300 text-gray-500 bg-white",
   open: "bg-blue-100 text-blue-900 border border-blue-300",
   done: "bg-green-100 text-green-900 border border-green-300",
-  overdue: "bg-red-100 text-red-900 border border-red-400 font-semibold",
 };
-const CELL_WORD = { planned: "Planned, no item yet", open: "Scheduled", done: "Done", overdue: "Overdue" };
+const CELL_WORD = { planned: "Planned, no item yet", open: "Scheduled", done: "Done" };
 
 function AreaModal({ area, onClose, onDone }) {
   const [form, setForm] = useState({ zone: String(area?.zone || 1), name: area?.name || "", tasks: area?.tasks || "", week: String(area?.week || 1) });
@@ -74,7 +73,7 @@ function GenerateModal({ start, months, onClose, onDone }) {
           <Input label="From month" type="month" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
           <Input label="Number of months" type="number" min="1" max="36" value={form.months} onChange={(e) => setForm({ ...form, months: e.target.value })} />
         </div>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={form.include_past} onChange={(e) => setForm({ ...form, include_past: e.target.checked })} /> Include visits before today (they will show as overdue)</label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={form.include_past} onChange={(e) => setForm({ ...form, include_past: e.target.checked })} /> Include visits before today (created with their past dates)</label>
         <ErrorBox>{error}</ErrorBox>
         {result && <p className="rounded-md border border-gray-200 bg-gray-50 p-3" aria-live="polite">{result.created} created, {result.existing} already existed{result.skipped_past ? `, ${result.skipped_past} skipped because they are before today` : ""}.</p>}
         <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>{result ? "Close" : "Cancel"}</Button><Button disabled={busy} onClick={go}>{busy ? "Working…" : "Generate visits"}</Button></div>

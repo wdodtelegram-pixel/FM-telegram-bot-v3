@@ -103,7 +103,7 @@ def test_due_reminder_comes_the_day_before_after_the_assignment_alert_has_settle
     assert not _for(n.collect_pending(TODAY, NOW), 'job_due', j.id)          # only once
 
 
-def test_no_reminder_when_not_due_yet_when_completed_or_overdue_is_flagged(session, world):
+def test_no_reminder_when_not_due_yet_when_completed_or_already_past(session, world):
     m = _member(session)
     late = datetime.timedelta(hours=7)
     far = _job(session, m, 'NT-1', starts_at=datetime.datetime(2026, 12, 20, 9, 0))
@@ -115,7 +115,7 @@ def test_no_reminder_when_not_due_yet_when_completed_or_overdue_is_flagged(sessi
     session.flush()
     items = n.collect_pending(TODAY, NOW)
     assert not _for(items, 'job_due', far.id) and not _for(items, 'job_due', done.id)
-    assert 'Overdue' in _for(items, 'job_due', over.id)[0]['text']
+    assert not _for(items, 'job_due', over.id)                           # past its date: no reminder, no overdue marker
 
 
 def test_baseline_only_when_log_is_empty(session, world):

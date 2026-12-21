@@ -141,7 +141,7 @@ def build_commands():
         BotCommand("events", "Find what is scheduled, by date"),
         BotCommand("service", "Maintenance: dashboard or one trade"),
         BotCommand("defects", "Open defects"),
-        BotCommand("calendar", "Agenda: today, week, month, overdue"),
+        BotCommand("calendar", "Agenda: today, week, month"),
         BotCommand("help", "Typed shortcuts"),
     ]
 
@@ -233,7 +233,6 @@ def build_application(token, bot=None):
     application.add_handler(CommandHandler("refresh", browse.refresh_command))
     application.add_handler(CommandHandler("calendar", browse.calendar_command))
     application.add_handler(CommandHandler("today", partial(browse.calendar_command, mode="today")))
-    application.add_handler(CommandHandler("overdue", partial(browse.calendar_command, mode="overdue")))
 
     # One handler per trade, generated from the catalog. partial() freezes the
     # key so /acmv always calls category_command(..., key="acmv"); a plain loop

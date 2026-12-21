@@ -183,7 +183,7 @@ def test_major_projects_stay_out_of_the_routine_views(session, world, chat):
     DefectComment.query.delete(); MaintenanceJob.query.delete(); Defect.query.delete(); session.flush()
     today = datetime.date.today()
     _p(session, 'MAJ-X', 'Secret overhaul', starts=D.combine(today, datetime.time(9)), ends=D.combine(today, datetime.time(17)))
-    for cmd in ('/pending', '/overdue', '/calendar today', '/calendar month'):
+    for cmd in ('/pending', '/calendar today', '/calendar month'):
         assert 'Secret overhaul' not in chat.say(cmd)[1], cmd
     chat.say('/start'); chat.tap('m:maint'); chat.tap('m:maint:service')
     assert 'Secret overhaul' not in chat.tap('m:svc:all')[1]

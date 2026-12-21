@@ -42,7 +42,7 @@ def test_catalog_helpers():
 def test_a_switched_off_trade_is_hidden_in_telegram_but_its_rows_remain_in_the_database(session, world, chat):
     _job(session, 'FIRE-9', 'fire', 'Sprinkler test', TODAY - datetime.timedelta(days=2))     # disabled by migration 0011
     _job(session, 'ACMV-9', 'acmv', 'Filter change', TODAY - datetime.timedelta(days=2))
-    for cmd in ('/pending', '/overdue', '/calendar month'):
+    for cmd in ('/pending', '/calendar month'):
         out = chat.say(cmd)[1]
         assert 'Sprinkler' not in out and 'Fire Protection' not in out, cmd
     chat.say('/start'); chat.tap('m:maint'); chat.tap('m:maint:service')
@@ -66,20 +66,20 @@ def test_my_jobs_hides_an_assigned_item_of_a_switched_off_trade(session, world, 
 def test_job_text_has_frequency_and_due_but_no_type_or_status(session, world, chat):
     _job(session, 'ACMV-8', 'acmv', 'Chiller service', TODAY + datetime.timedelta(days=3), frequency='Quarterly')
     out = chat.say('/acmv')[1]
-    assert 'Frequency: Quarterly' in out and 'Due:' in out
+    assert 'Frequency: Quarterly' in out and 'Date:' in out and 'Due:' not in out
     assert 'Status' not in out and 'Type:' not in out and 'Next job' not in out and 'Est. completion' not in out
 
 
-def test_done_items_drop_out_of_pending_and_overdue_and_the_dashboard_counts_them(session, world, chat):
+def test_done_items_drop_out_of_pending_and_the_dashboard_counts_them(session, world, chat):
     late = TODAY - datetime.timedelta(days=4)
     _job(session, 'ACMV-7', 'acmv', 'Late one', late)
     _job(session, 'ACMV-6', 'acmv', 'Finished one', late, done=True)
     _job(session, 'ACMV-5', 'acmv', 'Soon one', TODAY + datetime.timedelta(days=2))
-    assert 'Late one' in chat.say('/overdue')[1] and 'Finished one' not in chat.say('/overdue')[1]
-    assert 'Finished one' not in chat.say('/pending')[1]
+    pending = chat.say('/pending')[1]
+    assert 'Late one' in pending and 'Finished one' not in pending
     chat.say('/start'); chat.tap('m:maint'); chat.tap('m:maint:service')
     dash = chat.tap('m:svc:all')[1]
-    assert '1 overdue' in dash and '1 due this week' in dash and '1 done' in dash
+    assert 'overdue' not in dash.lower() and '1 due this week' in dash and '1 done' in dash
 
 
 def test_landscaping_is_grouped_by_zone(session, world, chat):

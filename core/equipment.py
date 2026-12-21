@@ -12,7 +12,7 @@ from sqlalchemy import func
 
 from core.db import db
 from core.fm import catalog
-from core.models import EquipmentType, MaintenanceJob
+from core.models import Defect, EquipmentType, MaintenanceJob
 
 KEY_RE = re.compile(r'^[a-z][a-z0-9_]{1,31}$')
 
@@ -97,3 +97,26 @@ def update_type(type_id, name=None, blurb=None, emoji=None, active=None, sort_or
         t.sort_order = int(sort_order)
     db.session.commit()
     return t
+
+
+def delete_type(type_id):
+    """
+    Remove an equipment type (category) for good. Refused while anything still uses it, with the counts, so
+    nothing is ever deleted behind the back of a scheduled item or a defect report: disable the type instead
+    (data kept), or delete or move those items first.
+    """
+    t = EquipmentType.query.get(type_id)
+    if t is None:
+        raise EquipmentError('No such equipment type')
+    items = MaintenanceJob.query.filter(MaintenanceJob.equipment_type_id == t.id).count()
+    reports = Defect.query.filter(Defect.equipment_type_id == t.id).count()           # soft-deleted ones count too
+    if items or reports:
+        used = ' and '.join(x for x in (f'{items} scheduled item(s)' if items else '',
+                                        f'{reports} defect report(s)' if reports else '') if x)
+        raise EquipmentError(f'{t.name} cannot be deleted: {used} still use it. '
+                             'Disable it instead (the data is kept), or delete those items first.')
+    name = t.name
+    db.session.delete(t)
+    db.session.commit()
+    load_catalog()
+    return name

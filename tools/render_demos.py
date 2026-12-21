@@ -223,7 +223,7 @@ def build():
     sc.tap(5002, 'Home', 'm:home')
     sc.tap(5002, 'Others', 'm:oth')
     out['menu_other'] = demo('The other branches: Schedule, Defects, Others',
-                             'Schedule: find by date (guided), today, next 7 or 30 days, overdue. Defects: report one '
+                             'Schedule: find by date (guided), today, next 7 or 30 days. Defects: report one '
                              '(guided), open defects, my defects. Others: my account, Access (master control only), help.', sc)
 
     sc = fresh(app_bot)
@@ -310,11 +310,11 @@ def build():
     sc = fresh(app_bot); sc.tap(5002, 'Lift', 'cat:lift')
     out['tap'] = demo('Tapping a button', 'Buttons edit the message in place instead of adding a new one.', sc)
     sc = fresh(app_bot)
-    sc.say(5002, '/upcoming'); sc.tap(5002, 'Sort: Soonest first', 'm:up:l:a:0'); sc.tap(5002, 'Overdue', 'm:up:l:o:0')
+    sc.say(5002, '/upcoming'); sc.tap(5002, 'Sort: Soonest first', 'm:up:l:a:0'); sc.tap(5002, 'This week', 'm:up:l:w:0')
     out['upcoming'] = demo('/upcoming  (Maintenance > Upcoming)',
-                           'Everything not yet done, in one list, with the counts on top. Overdue work is flagged 🔴 and sorts to the '
-                           'top; the next 7 days are 🟡. The sort button cycles Soonest first, Latest first and By trade; the filter '
-                           'chips show All, Overdue, This week or This month; long lists are paged (8 per page) with Prev and Next. '
+                           'Everything not yet done, in one list, with the counts on top. Each item shows its start and end, and the next 7 days are 🟡; '
+                           'there is no overdue marker. The sort button cycles Soonest first, Latest first and By trade; the filter '
+                           'chips show All, This week or This month; long lists are paged (8 per page) with Prev and Next. '
                            'Done items, switched-off trades and Major maintenance are not in it.', sc)
     sc = fresh(app_bot); sc.say(5002, '/pending')
     out['pending'] = demo('/pending', 'Everything not yet completed.', sc)
@@ -340,9 +340,9 @@ def build():
                                'Projects assigned to you are listed under their own heading, next to routine jobs.', sc)
     sc = fresh(app_bot); sc.say(5002, '/defects')
     out['defects'] = demo('/defects', 'Open reports, newest first, up to 25. Reports added to an earlier one are not listed twice.', sc)
-    sc = fresh(app_bot); sc.say(5002, '/calendar'); sc.say(5002, '/overdue')
-    out['calendar'] = demo('/calendar and /overdue',
-                           '`/calendar [today|week|month|overdue]` and the /today and /overdue shortcuts.', sc)
+    sc = fresh(app_bot); sc.say(5002, '/calendar'); sc.say(5002, '/today')
+    out['calendar'] = demo('/calendar and /today',
+                           '`/calendar [today|week|month]` and the /today shortcut.', sc)
     sc = fresh(app_bot); sc.say(5001, '/access')
     out['access_cmd'] = demo('/access  (master control only)',
                              'Pending requests with buttons, and who has access. End users get "Only master control can do that".', sc)
@@ -372,13 +372,13 @@ def build():
     BotNotificationLog.query.update({'delivered_at': datetime.datetime.utcnow() - datetime.timedelta(hours=8)})
     s.flush()
     sc = fresh(app_bot)
-    sc.note('The next day, for an item due tomorrow or already past its date (once each):')
+    sc.note('The day before an item is due (once):')
     for p in notifications.collect_pending():
         if p['chat_id'] == 5002 and p['kind'] == 'job_due':
             sc.lines.append(bubble(p['text'], notifications._keyboard('job'), False, 'Tess'))
     out['reminder'] = demo('Reminder before an item is due',
                            'A scheduled item assigned to someone is reminded the day before it starts (or is due), while it is not '
-                           'Completed. Past its date, the reminder says overdue. Sent once.', sc)
+                           'Done. An item already past its date gets no reminder. Sent once.', sc)
     out['scheduling'] = scheduling_demo(s, now, D, equipment)
     return out
 

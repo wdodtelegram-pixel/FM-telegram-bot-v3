@@ -10,11 +10,10 @@ export const pinState = (pin) => {
   const it = pin.item;
   if (!it) return "marker";
   if (it.done) return "done";
-  if (it.overdue) return "overdue";
   return it.category === "Event" ? "event" : "open";
 };
-export const PIN_COLOUR = { marker: "#4b5563", open: "#1d4ed8", done: "#15803d", overdue: "#b91c1c", event: "#b45309" };
-const PIN_WORD = { marker: "Marker", open: "Scheduled", done: "Done", overdue: "Overdue", event: "Event" };
+export const PIN_COLOUR = { marker: "#4b5563", open: "#1d4ed8", done: "#15803d", event: "#b45309" };
+const PIN_WORD = { marker: "Marker", open: "Scheduled", done: "Done", event: "Event" };
 
 /** One pin on the map: click to select, drag to move. Positions are fractions of the image. */
 function Pin({ pin, selected, dimmed, onSelect, onMove }) {
@@ -141,7 +140,7 @@ function Details({ pin, onEdit, onDeleted, onClose }) {
   return (
     <Card title={pin.label} actions={<button type="button" className="text-sm text-gray-600 underline" onClick={onClose}>Close</button>}>
       <div className="space-y-2 text-sm" aria-label="Pin details">
-        <div className="flex flex-wrap items-center gap-2"><Badge variant={state === "overdue" ? "high" : state === "done" ? "reviewed" : "default"}>{PIN_WORD[state]}</Badge>{pin.area && <span className="text-gray-700">{pin.area.name}</span>}</div>
+        <div className="flex flex-wrap items-center gap-2"><Badge variant={state === "done" ? "reviewed" : "default"}>{PIN_WORD[state]}</Badge>{pin.area && <span className="text-gray-700">{pin.area.name}</span>}</div>
         {pin.note && <p className="whitespace-pre-wrap">{pin.note}</p>}
         {it ? (
           <div className="rounded-md border border-gray-200 bg-gray-50 p-3 space-y-1">
