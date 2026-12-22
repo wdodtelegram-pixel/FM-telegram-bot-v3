@@ -63,7 +63,8 @@ def test_filter_by_block_and_level(session, world, chat):
     assert 'ACMV-A1' in only_a[1] and 'ACMV-A2' in only_a[1] and 'ACMV-B1' not in only_a[1]
     assert 'Filtered: Tower A' in only_a[1] and 'm:c:acmv:n:0:0' in callbacks(only_a)
     levels_screen = chat.tap('m:fp:acmv:l')
-    assert labels(levels_screen)[:2] == ['Level 3 (2)', 'Roof (1)']
+    assert labels(levels_screen)[:6] == ['Level 1 (0)', 'Level 2 (0)', 'Level 3 (2)', 'Level 4 (0)', 'Level 5 (0)', 'Level 6 (0)']
+    assert len([c for c in callbacks(levels_screen) if c.startswith('m:c:acmv:l:')]) == 6
     l3 = chat.tap('m:c:acmv:l:l3:0')
     assert 'ACMV-A1' in l3[1] and 'ACMV-B1' in l3[1] and 'ACMV-A2' not in l3[1]
     empty = chat.tap('m:c:acmv:l:l9:0')
