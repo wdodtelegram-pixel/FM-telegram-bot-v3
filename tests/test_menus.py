@@ -32,7 +32,8 @@ def test_submenus_open_in_the_same_message(chat):
 
 def test_maintenance_leads_to_service_then_a_dashboard_or_each_trade(chat):
     chat.say('/start'); chat.tap('m:maint')
-    assert {'m:maint:service', 'm:maint:pending', 'm:maint:mine'} <= set(callbacks(chat.last()))
+    assert {'m:maint:service', 'm:maint:mine'} <= set(callbacks(chat.last()))
+    assert 'm:maint:pending' not in callbacks(chat.last())            # the Outstanding button is gone
     out = chat.tap('m:maint:service')
     cbs = callbacks(out)
     assert 'm:svc:all' in cbs

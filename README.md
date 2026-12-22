@@ -530,7 +530,7 @@ you ▸ (taps Maintenance)
   [ 📅 Upcoming ]
   [ ⚙️ Service ]
   [ 🏗 Major maintenance ]
-  [ ⏳ Outstanding ]  [ 👤 My jobs ]
+  [ 👤 My jobs ]
   [ ⬅️ Back ]
 you ▸ (taps Service)
   ┌─ bot (edited in place) ─────────────────────────────
