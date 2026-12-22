@@ -10,6 +10,8 @@ _NAMED = (('gnd', 'Ground', re.compile(r'\b(?:ground|g/f|gf)\b', re.I)),
 
 OTHER = ('oth', 'Other')
 
+FILTER_LEVELS = (1, 2, 3, 4, 5, 6)      # the levels the Telegram filter offers, always all six
+
 
 def level_of(location):
     """(code, label) for a location. The code is short and safe inside Telegram button data."""

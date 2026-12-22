@@ -114,7 +114,7 @@ def category_filter_options(category_key):
             zones[j.zone] = zones.get(j.zone, 0) + 1
     return {
         'blocks': [(i, n, c) for (i, n), c in sorted(blocks.items(), key=lambda kv: kv[0][1].lower())],
-        'levels': [(code, label, c) for (code, label), c in sorted(floors.items(), key=lambda kv: levels.sort_key(kv[0][0]))],
+        'levels': [(f'l{n}', f'Level {n}', floors.get((f'l{n}', f'Level {n}'), 0)) for n in levels.FILTER_LEVELS],   # always the six
         'zones': sorted(zones.items()),
         'total': len(jobs),
     }
