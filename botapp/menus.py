@@ -7,7 +7,6 @@ and each result has just Back and Home:
 
     Home ─┬─ Maintenance ─┬─ Service ─┬─ Dashboard (all trades)
           │               │           └─ one button per trade (from the live equipment types)
-          │               ├─ Outstanding
           │               └─ My jobs
           ├─ Defects ─┬─ Report a defect (guided)
           │           ├─ Open defects
@@ -66,7 +65,7 @@ def maintenance_screen(user):
             _with_nav([[_btn("📅 Upcoming", "m:up:s:a:0")],
                        [_btn("⚙️ Service", "m:maint:service")],
                        [_btn("🏗 Major maintenance", "m:maint:major")],
-                       [_btn("⏳ Outstanding", "m:maint:pending"), _btn("👤 My jobs", "m:maint:mine")]],
+                       [_btn("👤 My jobs", "m:maint:mine")]],
                       back="m:home", home=False))
 
 
